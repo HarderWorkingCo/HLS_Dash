@@ -4,6 +4,7 @@ import { loadAds, type AdItem } from '../lib/ads';
 import { computeQuality } from '../lib/quality';
 import { publishMetrics, publishEvent, getMetricsStatus, getMetricsConfig } from '../lib/metrics';
 import { validateStream, renderSlateText, type ValidationInput, type ValidationResult } from '../lib/validator';
+import { updateBaseline, evaluateAgainstBaseline } from '../lib/aiBaseline';
 
 type HlsPlayerProps = {
   url: string;
@@ -77,6 +78,8 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   const [mode, setMode] = useState<'live' | 'slate' | 'ad'>('live');
   const slateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [healthyCount, setHealthyCount] = useState<number>(0);
+  const [brbCountdown, setBrbCountdown] = useState<number>(0);
+  const brbIntervalRef = useRef<number | null>(null);
 
   // (re)load when URL changes
   useEffect(() => {
@@ -233,7 +236,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
         setLiveLatency(Math.max(0, Math.round(behind)));
       } catch { /* ignore latency calc errors */ }
 
-      // Auto-remediation ladder
+  // Auto-remediation ladder
       if (autoRetry) {
         const hls = hlsRef.current;
         if (secondsSinceLastFrag > 10 || v.readyState < 2) {
@@ -261,7 +264,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
           } catch { /* ignore */ }
         }
       }
-      // Emit status for metrics subscribers (no-op for now)
+  // Emit status for metrics subscribers (no-op for now)
       const status = {
         ts: Date.now(),
         url: effectiveUrl,
@@ -277,6 +280,16 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
         qualityLevel: quality.level,
       } as const;
       publishMetrics(status as any);
+      // Update baseline with healthy observations only
+      const healthOk = quality.level !== 'red' && bufferSec > 0.2 && bitrateKbps > 0 && !lastError;
+      updateBaseline(effectiveUrl, {
+        bufferSec: status.bufferSec,
+        bitrateKbps: status.bitrateKbps,
+        liveLatency: status.liveLatency,
+        droppedFrames: status.droppedFrames,
+        decodedFrames: status.decodedFrames,
+        qualityScore: status.qualityScore,
+      }, healthOk);
   // Validation
       const vin: ValidationInput = {
         bufferSec: status.bufferSec,
@@ -297,16 +310,27 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
       setValidation(vr);
       setSlateText(renderSlateText(vin, vr));
       // Health classification for ad fallback
-  const unhealthy = (vr.severity === 'high' || vr.severity === 'critical') || (bufferSec <= 0.2);
+      const unhealthy = (vr.severity === 'high' || vr.severity === 'critical') || (bufferSec <= 0.2);
+      // Evaluate against AI baseline when available
+      const baselineEval = evaluateAgainstBaseline(effectiveUrl, {
+        bufferSec: status.bufferSec,
+        bitrateKbps: status.bitrateKbps,
+        liveLatency: status.liveLatency,
+        droppedFrames: status.droppedFrames,
+        decodedFrames: status.decodedFrames,
+        qualityScore: status.qualityScore,
+      });
+      const baselineTriggered = baselineEval.ready && baselineEval.below;
       const healthy = !unhealthy && (quality.level !== 'red');
       setHealthyCount(c => healthy ? Math.min(c + 1, 10) : Math.max(0, c - 1));
   // Auto-activate slate on high/critical unless user suppressed it
   if ((vr.severity === 'high' || vr.severity === 'critical') && !showSlate && !slateSuppressed) setShowSlate(true);
       // Ad fallback loop controller
       if (adsEnabled) {
-        // Enter fallback
-        if (unhealthy && mode === 'live') {
-          startSlateThenAd();
+        // Enter fallback driven by baseline or strong validator signal
+        if ((baselineTriggered || unhealthy) && mode === 'live') {
+          // Show a BRB 15s slate before ads
+          startBrbThenAd();
         }
         // Exit fallback when stable for a couple cycles
         if (healthy && mode !== 'live' && healthyCount >= 2) {
@@ -417,9 +441,25 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
     slateTimerRef.current = setTimeout(() => { if (mode !== 'live' && adsEnabled) playNextAd(); }, delayMs);
   }, [adsEnabled, mode, playNextAd]);
 
-  const startSlateThenAd = useCallback(() => {
+  const startBrbThenAd = useCallback(() => {
+    // Display slate for 15 seconds with countdown text before switching to ads
     setMode('slate');
-    scheduleSlateToAd(2000);
+    setShowSlate(true);
+    setSlateSuppressed(false);
+    setBrbCountdown(15);
+    if (brbIntervalRef.current) { window.clearInterval(brbIntervalRef.current); brbIntervalRef.current = null; }
+    brbIntervalRef.current = window.setInterval(() => {
+      setBrbCountdown((c) => {
+        const next = Math.max(0, c - 1);
+        if (next === 0) {
+          if (brbIntervalRef.current) { window.clearInterval(brbIntervalRef.current); brbIntervalRef.current = null; }
+          scheduleSlateToAd(0);
+        }
+        return next;
+      });
+    }, 1000) as unknown as number;
+    // publish program decision for downstream systems
+    publishEvent('program.output', { mode: 'slate_brb', seconds: 15 });
   }, [scheduleSlateToAd]);
 
   const stopAdsAndReturnLive = useCallback(() => {
@@ -427,7 +467,9 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
     destroyAdPlayer();
     setMode('live');
     setShowSlate(false);
+  if (brbIntervalRef.current) { window.clearInterval(brbIntervalRef.current); brbIntervalRef.current = null; }
     const vid = videoRef.current; if (vid) vid.play().catch(() => {});
+  publishEvent('program.output', { mode: 'live' });
   }, [destroyAdPlayer]);
 
   // Respond to track selections
@@ -792,12 +834,12 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
             <div>Audio: {Math.round(audioRms * 100)}% {silentSec > 5 ? '• silence' : ''}</div>
           </div>
         )}
-        {/* Technical issues overlay as centered card (hidden during ads) */}
+        {/* Technical issues / BRB overlay as centered card (hidden during ads) */}
         {showSlate && mode !== 'ad' && (
           <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }}>
             <div style={{ width: 'min(560px, 92%)', maxHeight: '70%', background: '#0e0f10', border: '1px solid #2a2a2a', borderRadius: 10, boxShadow: '0 10px 30px rgba(0,0,0,0.4)', display: 'flex', flexDirection: 'column' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', borderBottom: '1px solid #1d1d1e' }}>
-                <strong style={{ fontSize: 14 }}>Technical Issues</strong>
+                <strong style={{ fontSize: 14 }}>{brbCountdown > 0 ? 'We’ll be right back' : 'Technical Issues'}</strong>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button onClick={() => { navigator.clipboard?.writeText(slateText); }} title="Copy slate">Copy</button>
                   <button onClick={createJira} title="Create Jira">Create Jira</button>
@@ -805,8 +847,15 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
                 </div>
               </div>
               <div style={{ padding: 12, overflow: 'auto' }}>
-                <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, lineHeight: 1.35, margin: 0 }}>{slateText}</pre>
-                {adsEnabled && (
+                {brbCountdown > 0 ? (
+                  <div style={{ fontSize: 16, lineHeight: 1.6 }}>
+                    Please don’t go anywhere — the event will be right back.
+                    <div style={{ marginTop: 6, fontSize: 14 }}>Starting sponsored content in {brbCountdown}s…</div>
+                  </div>
+                ) : (
+                  <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, lineHeight: 1.35, margin: 0 }}>{slateText}</pre>
+                )}
+                {adsEnabled && brbCountdown === 0 && (
                   <div style={{ fontSize: 12, opacity: 0.9, marginTop: 8 }}>Stay tuned — we’ll run sponsored content until the stream recovers.</div>
                 )}
               </div>
