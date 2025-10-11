@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import StatusBar from './components/StatusBar';
 import HlsPlayer from './components/HlsPlayer';
 import { DEFAULTS, SAMPLES } from './lib/samples';
 import { getMetricsConfig, saveMetricsOverride, clearMetricsOverride, reloadMetricsConfig } from './lib/metrics';
@@ -111,6 +112,30 @@ const App: React.FC = () => {
     updateUrl(i, url);
     if (sample?.backups?.length) updateBackups(i, sample.backups.join(', '));
     if (sample?.provider) updateProvider(i, sample.provider);
+  };
+
+  // Simple profiles in localStorage
+  const PROFILES_KEY = 'hls_dash_profiles_v1';
+  const [profileName, setProfileName] = useState('');
+  const [profiles, setProfiles] = useState<{ name: string; urls: string[]; backups: string[]; providers: string[] }[]>(() => {
+    try { return JSON.parse(localStorage.getItem(PROFILES_KEY) || '[]'); } catch { return []; }
+  });
+  const saveProfile = () => {
+    const name = profileName.trim() || `profile-${Date.now()}`;
+    const entry = { name, urls, backups, providers };
+    const next = [...profiles.filter(p => p.name !== name), entry];
+    setProfiles(next);
+    try { localStorage.setItem(PROFILES_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+  };
+  const loadProfile = (name: string) => {
+    const p = profiles.find(x => x.name === name);
+    if (!p) return;
+    setUrls(p.urls); setBackups(p.backups); setProviders(p.providers); setErrors(Array(p.urls.length).fill(null));
+  };
+  const deleteProfile = (name: string) => {
+    const next = profiles.filter(p => p.name !== name);
+    setProfiles(next);
+    try { localStorage.setItem(PROFILES_KEY, JSON.stringify(next)); } catch { /* ignore */ }
   };
 
   const AdminApiManager: React.FC = () => {
@@ -244,7 +269,9 @@ const App: React.FC = () => {
   };
 
   return (
-    <div style={{ padding: 16 }}>
+    <div style={{ padding: 0 }}>
+      <StatusBar />
+      <div style={{ padding: 16 }}>
   <h1 style={{ margin: '8px 0' }}>HLS Dashboard</h1>
   <p style={{ marginTop: 0, color: '#666' }}>Paste one or more HLS .m3u8 URLs and press Enter; quality can be set per player.</p>
 
@@ -257,7 +284,7 @@ const App: React.FC = () => {
 
       {adminEnabled && showApiMgr && <AdminApiManager />}
 
-      <div style={{ display: 'flex', gap: 12, margin: '12px 0', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+  <div style={{ display: 'flex', gap: 12, margin: '12px 0', flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <label style={{ fontSize: 12, color: '#666' }}>Autoplay</label>
           <input type="checkbox" checked={autoplay} onChange={(e) => setAutoplay(e.target.checked)} />
@@ -312,9 +339,18 @@ const App: React.FC = () => {
           <button onClick={addStream} style={{ height: 32, padding: '0 10px' }}>Add Stream</button>
           <button onClick={resetDefaults} style={{ height: 32, padding: '0 10px' }}>Reset Defaults</button>
         </div>
-      </div>
+  </div>
 
   <div style={{ ...gridTemplate, gridAutoRows: '1fr' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <input value={profileName} onChange={(e) => setProfileName(e.target.value)} placeholder="Profile name" style={{ padding: '6px 8px' }} />
+          <button onClick={saveProfile}>Save Profile</button>
+          <select value="" onChange={(e) => { const v = e.target.value; if (v) loadProfile(v); }}>
+            <option value="">Load…</option>
+            {profiles.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
+          </select>
+          <button onClick={() => { if (profileName) deleteProfile(profileName); }}>Delete Profile</button>
+        </div>
         {urls.map((u, i) => (
       <div key={`card-${i}`} style={{ background: '#111', borderRadius: 8, padding: 8, display: 'flex', flexDirection: 'column', height: '100%' }}>
             <HlsPlayer url={u} backups={backups[i]} provider={providers[i]} autoPlay={autoplay} muted={muted} lowLatencyMode={llMode} liveSyncDuration={liveSync} startAtLowest={startLowest} onError={(err) => setErrors((prev) => {
@@ -335,6 +371,7 @@ const App: React.FC = () => {
             })} />
           </div>
         ))}
+      </div>
       </div>
     </div>
   );

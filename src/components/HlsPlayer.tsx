@@ -4,6 +4,7 @@ import { loadAds, type AdItem } from '../lib/ads';
 import { computeQuality } from '../lib/quality';
 import { publishMetrics, publishEvent, getMetricsStatus, getMetricsConfig } from '../lib/metrics';
 import { forwardProgramOutput } from '../lib/controlPlane';
+import * as SH from '../lib/sourceHealth';
 import { validateStream, renderSlateText, type ValidationInput, type ValidationResult } from '../lib/validator';
 import { updateBaseline, evaluateAgainstBaseline, resetBaseline } from '../lib/aiBaseline';
 
@@ -58,7 +59,11 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   const [activeSourceIndex, setActiveSourceIndex] = useState<number>(0); // 0=primary, >0 backups
   const [lastHealthTs, setLastHealthTs] = useState<number>(Date.now());
   const [liveLatency, setLiveLatency] = useState<number>(0);
-  const sources = useMemo(() => [url, ...backupsList], [url, backupsList]);
+  const sources = useMemo(() => {
+    const arr = [url, ...backupsList];
+    // Prefer previously healthier URLs
+    return SH.rank(arr);
+  }, [url, backupsList]);
   const effectiveUrl = useMemo(() => sources[Math.min(activeSourceIndex, Math.max(0, sources.length - 1))] || url, [sources, activeSourceIndex, url]);
   const [audioRms, setAudioRms] = useState<number>(0);
   const [silentSec, setSilentSec] = useState<number>(0);
@@ -116,10 +121,10 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
           const px = rcfg?.corsProxy?.trim();
           return px ? `${px.replace(/\/$/, '')}/${effectiveUrl}` : effectiveUrl;
         })();
-        const start = async () => {
+    const start = async () => {
           const rcfg = getMetricsConfig()?.resilience;
           if (rcfg?.preflightHead) {
-            try { await fetch(srcUrl, { method: 'HEAD', mode: 'no-cors' as any }); } catch { /* ignore */ }
+      try { await SH.head(srcUrl, rcfg.manifestTimeoutMs || 5000); } catch { /* ignore */ }
           }
           hls.loadSource(srcUrl);
         };
