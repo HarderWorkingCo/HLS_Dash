@@ -857,6 +857,23 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
             </select>
             <button onClick={copyDiagnostics} style={{ padding: '4px 8px' }}>Copy diag</button>
             <button onClick={() => setShowSlate((s) => !s)} style={{ padding: '4px 8px' }}>{showSlate ? 'Hide Slate' : 'Show Slate'}</button>
+            {audioTracks.length > 0 && (
+              <>
+                <label style={{ fontSize: 12, color: '#666' }}>Audio</label>
+                <select value={audioTrackId} onChange={(e) => setAudioTrackId(parseInt(e.target.value, 10))}>
+                  {audioTracks.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </>
+            )}
+            {subtitleTracks.length > 0 && (
+              <>
+                <label style={{ fontSize: 12, color: '#666' }}>Subs</label>
+                <select value={subtitleTrackId} onChange={(e) => setSubtitleTrackId(parseInt(e.target.value, 10))}>
+                  <option value={-1}>Off</option>
+                  {subtitleTracks.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+              </>
+            )}
             <label style={{ fontSize: 12, color: '#666' }}>Remediate</label>
             <select onChange={(e) => {
           const v = e.target.value; e.currentTarget.value = '';
@@ -898,23 +915,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
             <button onClick={toggleFullscreen} style={{ padding: '4px 8px' }}>Full</button>
           </div>
         )}
-        {audioTracks.length > 0 && (
-          <>
-            <label style={{ fontSize: 12, color: '#666', marginLeft: 8 }}>Audio:</label>
-            <select value={audioTrackId} onChange={(e) => setAudioTrackId(parseInt(e.target.value, 10))}>
-              {audioTracks.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-          </>
-        )}
-        {subtitleTracks.length > 0 && (
-          <>
-            <label style={{ fontSize: 12, color: '#666', marginLeft: 8 }}>Subs:</label>
-            <select value={subtitleTrackId} onChange={(e) => setSubtitleTrackId(parseInt(e.target.value, 10))}>
-              <option value={-1}>Off</option>
-              {subtitleTracks.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-          </>
-        )}
+  {/* audio/subtitle selectors moved to advanced */}
       </div>
     </div>
   );
