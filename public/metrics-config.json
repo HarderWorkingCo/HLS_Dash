@@ -1,0 +1,12 @@
+{
+  "enabled": false,
+  "apiUrl": "",
+  "apiKey": "",
+  "namespace": "HLS_Dash",
+  "tenant": "demo",
+  "jira": {
+    "enabled": false,
+    "apiUrl": "",
+    "threshold": "critical"
+  }
+}

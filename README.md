@@ -2,6 +2,13 @@
 
 Quick commands to run locally or via Docker.
 
+## New capabilities (this iteration)
+
+- Technical Issues validator with a copyable Slate overlay (auto-opens on high/critical).
+- Optional Auto Jira ticket trigger and a "Create Jira" action.
+- Metrics status indicator (last publish time, published count, queue sizes).
+- Serverless backend sample for CloudWatch metrics + dashboard JSON.
+
 ## Local (recommended for quick demo)
 
 ```bash
@@ -46,6 +53,12 @@ docker compose up -d --build hls_dash_prod
 - Quality scoring: green/orange/red border and pill, based on buffer/bitrate/drops/errors/live latency and audio RMS/silence.
 - Audio meter: lightweight RMS bar from captureStream when available.
 - Docker: dev hot-reload and prod-like static server.
+
+New in this iteration:
+- Hyper-intelligent validator and Technical Issues Slate overlay (copyable; auto-opens on high/critical).
+- Auto Jira ticket generator hook (configurable threshold) and a manual "Create Jira" button.
+- Metrics status indicator chip (last publish time, total published count, queue sizes).
+- Serverless sample backend for CloudWatch PutMetricData with a starter dashboard JSON and README.
 # HLS_Dash
 
 A simple React + TypeScript dashboard demonstrating HLS playback via hls.js with quality selection, recovery, and diagnostics.

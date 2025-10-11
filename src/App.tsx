@@ -1,12 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import HlsPlayer from './components/HlsPlayer';
-
-const DEFAULTS = [
-  'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
-  'https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8',
-  // Replaced with reliable public stream
-  'https://test-streams.mux.dev/pts_shift/master.m3u8',
-];
+import { DEFAULTS, SAMPLES } from './lib/samples';
 
 const usePersistedUrls = (key: string, fallback: string[]) => {
   const [urls, setUrls] = useState<string[]>(() => {
@@ -33,6 +27,11 @@ const App: React.FC = () => {
   const [errors, setErrors] = useState<(string | null)[]>([null, null, null]);
   const [backups, setBackups] = useState<string[]>(['', '', '']);
   const [providers, setProviders] = useState<string[]>(['', '', '']);
+  const [autoplay, setAutoplay] = useState<boolean>(true);
+  const [muted, setMuted] = useState<boolean>(true);
+  const [llMode, setLlMode] = useState<boolean>(false);
+  const [liveSync, setLiveSync] = useState<number>(6);
+  const [startLowest, setStartLowest] = useState<boolean>(false);
   const gridTemplate = useMemo(() => ({
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
@@ -76,12 +75,12 @@ const App: React.FC = () => {
   setProviders(['', '', '']);
   };
 
-  const samples = [
-    'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
-    'https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8',
-    'https://test-streams.mux.dev/pts_shift/master.m3u8',
-    'https://test-streams.mux.dev/angel-one/hls/manifest.m3u8',
-  ] as const;
+  const onPickSample = (i: number, url: string) => {
+    const sample = SAMPLES.find(s => s.url === url);
+    updateUrl(i, url);
+    if (sample?.backups?.length) updateBackups(i, sample.backups.join(', '));
+    if (sample?.provider) updateProvider(i, sample.provider);
+  };
 
   return (
     <div style={{ padding: 16 }}>
@@ -89,6 +88,18 @@ const App: React.FC = () => {
       <p style={{ marginTop: 0, color: '#666' }}>Paste up to three HLS .m3u8 URLs and press Enter; quality can be set per player.</p>
 
       <div style={{ display: 'flex', gap: 12, margin: '12px 0', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <label style={{ fontSize: 12, color: '#666' }}>Autoplay</label>
+          <input type="checkbox" checked={autoplay} onChange={(e) => setAutoplay(e.target.checked)} />
+          <label style={{ fontSize: 12, color: '#666' }}>Muted</label>
+          <input type="checkbox" checked={muted} onChange={(e) => setMuted(e.target.checked)} />
+          <label style={{ fontSize: 12, color: '#666' }}>LL-HLS</label>
+          <input type="checkbox" checked={llMode} onChange={(e) => setLlMode(e.target.checked)} />
+          <label style={{ fontSize: 12, color: '#666' }}>Live Sync (s)</label>
+          <input type="number" min={2} max={30} value={liveSync} onChange={(e) => setLiveSync(parseInt(e.target.value || '6', 10))} style={{ width: 70 }} />
+          <label style={{ fontSize: 12, color: '#666' }}>Start Lowest</label>
+          <input type="checkbox" checked={startLowest} onChange={(e) => setStartLowest(e.target.checked)} />
+        </div>
         {urls.map((u, i) => (
           <div key={`input-${u}-${i}`} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 320 }}>
             <label style={{ fontSize: 12, color: '#666' }}>Stream {i + 1} URL</label>
@@ -108,9 +119,9 @@ const App: React.FC = () => {
             />
             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               <label htmlFor={`sample-${i}`} style={{ fontSize: 12, color: '#666' }}>Sample:</label>
-              <select id={`sample-${i}`} value="" onChange={(e) => { const v = e.target.value; if (v) updateUrl(i, v); }}>
+              <select id={`sample-${i}`} value="" onChange={(e) => { const v = e.target.value; if (v) onPickSample(i, v); }}>
                 <option value="">Select…</option>
-                {samples.map((s) => (<option key={s} value={s}>{s.replace('https://', '')}</option>))}
+                {SAMPLES.map((s) => (<option key={s.url} value={s.url}>{s.name}</option>))}
               </select>
               <label htmlFor={`provider-${i}`} style={{ fontSize: 12, color: '#666' }}>Provider:</label>
               <select id={`provider-${i}`} value={providers[i]} onChange={(e) => updateProvider(i, e.target.value)}>
@@ -130,7 +141,7 @@ const App: React.FC = () => {
       <div style={gridTemplate}>
         {urls.map((u, i) => (
           <div key={`card-${i}`} style={{ background: '#111', borderRadius: 8, padding: 8 }}>
-            <HlsPlayer url={u} backups={backups[i]} provider={providers[i]} onError={(err) => setErrors((prev) => {
+            <HlsPlayer url={u} backups={backups[i]} provider={providers[i]} autoPlay={autoplay} muted={muted} lowLatencyMode={llMode} liveSyncDuration={liveSync} startAtLowest={startLowest} onError={(err) => setErrors((prev) => {
               const next = [...prev];
               if (err === null) {
                 next[i] = null;

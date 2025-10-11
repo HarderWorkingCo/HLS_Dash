@@ -1,0 +1,11 @@
+{
+  "name": "hls-dash-ingest",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "main": "handler.mjs",
+  "license": "MIT",
+  "dependencies": {
+    "@aws-sdk/client-cloudwatch": "^3.635.0"
+  }
+}

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Hls, { type Level, type ErrorData } from 'hls.js';
 import { computeQuality } from '../lib/quality';
-import { publishMetrics } from '../lib/metrics';
+import { publishMetrics, publishEvent, getMetricsStatus, getMetricsConfig } from '../lib/metrics';
+import { validateStream, renderSlateText, type ValidationInput, type ValidationResult } from '../lib/validator';
 
 type HlsPlayerProps = {
   url: string;
@@ -11,6 +12,9 @@ type HlsPlayerProps = {
   muted?: boolean;
   controls?: boolean;
   poster?: string;
+  lowLatencyMode?: boolean;
+  liveSyncDuration?: number; // seconds
+  startAtLowest?: boolean;
   onError?: (err: unknown) => void;
 };
 
@@ -21,7 +25,7 @@ const fmtLevelLabel = (lvl: Level, idx: number) => {
   return `${height}${sep} (L${idx})`;
 };
 
-export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provider, autoPlay = true, muted = true, controls = true, poster, onError }) => {
+export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provider, autoPlay = true, muted = true, controls = true, poster, lowLatencyMode = false, liveSyncDuration, startAtLowest = false, onError }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -41,6 +45,10 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   const [reloadNonce, setReloadNonce] = useState<number>(0);
   const [showStats, setShowStats] = useState<boolean>(false);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
+  const [audioTracks, setAudioTracks] = useState<Array<{ id: number; name: string }>>([]);
+  const [subtitleTracks, setSubtitleTracks] = useState<Array<{ id: number; name: string }>>([]);
+  const [audioTrackId, setAudioTrackId] = useState<number>(-1);
+  const [subtitleTrackId, setSubtitleTrackId] = useState<number>(-1);
   const backupsList = useMemo(() => backups.split(',').map(s => s.trim()).filter(Boolean), [backups]);
   const [activeSourceIndex, setActiveSourceIndex] = useState<number>(0); // 0=primary, >0 backups
   const [lastHealthTs, setLastHealthTs] = useState<number>(Date.now());
@@ -49,6 +57,12 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   const effectiveUrl = useMemo(() => sources[Math.min(activeSourceIndex, Math.max(0, sources.length - 1))] || url, [sources, activeSourceIndex, url]);
   const [audioRms, setAudioRms] = useState<number>(0);
   const [silentSec, setSilentSec] = useState<number>(0);
+  const [failoversWindow, setFailoversWindow] = useState<number[]>([]); // timestamps within last 60s
+  const [showSlate, setShowSlate] = useState<boolean>(false);
+  const [validation, setValidation] = useState<ValidationResult>({ severity: 'low', issues: [] });
+  const [slateText, setSlateText] = useState<string>('');
+  const [metricsUi, setMetricsUi] = useState<{ enabled: boolean; lastPublishTs: number; publishedCount: number; queuedStatuses: number; queuedEvents: number }>({ enabled: false, lastPublishTs: 0, publishedCount: 0, queuedStatuses: 0, queuedEvents: 0 });
+  const lastJiraAutoRef = useRef<{ ts: number; severity: string } | null>(null);
   const quality = useMemo(() => computeQuality({ bufferSec, bitrateKbps, droppedFrames, decodedFrames, lastError, liveLatency, audioRms, silentSec }), [bufferSec, bitrateKbps, droppedFrames, decodedFrames, lastError, liveLatency, audioRms, silentSec]);
 
   // (re)load when URL changes
@@ -63,7 +77,10 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
     }
 
     if (Hls.isSupported()) {
-      const hls = new Hls({ enableWorker: true });
+      const cfg: any = { enableWorker: true };
+      if (typeof lowLatencyMode === 'boolean') cfg.lowLatencyMode = lowLatencyMode;
+      if (typeof liveSyncDuration === 'number' && liveSyncDuration > 0) cfg.liveSyncDuration = liveSyncDuration;
+      const hls = new Hls(cfg);
       hlsRef.current = hls;
       hls.attachMedia(video);
       hls.on(Hls.Events.MEDIA_ATTACHED, () => {
@@ -71,10 +88,27 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
       });
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         setLevels(hls.levels);
-        setCurrentLevel(-1);
+        setCurrentLevel(startAtLowest && hls.levels?.length ? hls.levels.length - 1 : -1);
         if (autoPlay) video.play().catch(() => {});
   // Clear any prior error on successful parse
   onError?.(null);
+        try {
+          // Populate track lists
+          const a: Array<{ id: number; name: string }> = [];
+          for (let i = 0; i < (hls.audioTracks?.length || 0); i++) {
+            const t: any = (hls as any).audioTracks[i];
+            a.push({ id: i, name: t?.name || `Audio ${i}` });
+          }
+          setAudioTracks(a);
+          setAudioTrackId((hls as any).audioTrack ?? -1);
+          const s: Array<{ id: number; name: string }> = [];
+          for (let i = 0; i < (hls.subtitleTracks?.length || 0); i++) {
+            const t: any = (hls as any).subtitleTracks[i];
+            s.push({ id: i, name: t?.name || `Sub ${i}` });
+          }
+          setSubtitleTracks(s);
+          setSubtitleTrackId((hls as any).subtitleTrack ?? -1);
+        } catch { /* ignore */ }
       });
       hls.on(Hls.Events.LEVEL_SWITCHED, (_evt, data) => {
         const lvl = hls.levels?.[data.level];
@@ -88,6 +122,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
           }
         }
         setBitrateKbps(br || 0);
+  publishEvent('levelSwitched', { level: data.level, bitrateKbps: br || 0 });
       });
       hls.on(Hls.Events.FRAG_BUFFERED, (_evt, data: any) => {
         // Update bitrate from fragment stats if available
@@ -112,18 +147,21 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
             onError?.(msg);
           }
       console.error('[HLS fatal error]', data);
-          switch (data.type) {
+      switch (data.type) {
             case Hls.ErrorTypes.NETWORK_ERROR:
               hls.startLoad();
               if (autoRetry) scheduleRetry('network');
+        publishEvent('recover.network');
               break;
             case Hls.ErrorTypes.MEDIA_ERROR:
               hls.recoverMediaError();
               if (autoRetry) scheduleRetry('media');
+        publishEvent('recover.media');
               break;
             default:
               // Already reported formatted error above
               hls.destroy();
+        publishEvent('destroy');
               break;
           }
         } else {
@@ -135,6 +173,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
             setLastError(msg);
             onError?.(msg);
             console.warn('[HLS non-fatal error]', data);
+            publishEvent('error.nonFatal', { details: data.details, type: data.type });
           }
         }
       });
@@ -190,6 +229,9 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
           const nextIdx = (activeSourceIndex + 1) % (backupsList.length + 1);
           setActiveSourceIndex(nextIdx);
           setReloadNonce((n) => n + 1);
+          publishEvent('failover', { toIndex: nextIdx });
+          // record failover occurrence
+          setFailoversWindow((arr) => [...arr.filter(ts => Date.now() - ts < 60000), Date.now()]);
         }
         // If we drift far behind live, try to jump forward
         if (liveLatency > 25 && v.seekable && v.seekable.length) {
@@ -200,7 +242,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
         }
       }
       // Emit status for metrics subscribers (no-op for now)
-      publishMetrics({
+      const status = {
         ts: Date.now(),
         url: effectiveUrl,
         sourceIndex: activeSourceIndex,
@@ -213,10 +255,59 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
         lastError,
         qualityScore: quality.score,
         qualityLevel: quality.level,
-      });
+      } as const;
+      publishMetrics(status as any);
+      // Validation
+      const vin: ValidationInput = {
+        bufferSec: status.bufferSec,
+        bitrateKbps: status.bitrateKbps,
+        droppedFrames: status.droppedFrames,
+        decodedFrames: status.decodedFrames,
+        liveLatency: status.liveLatency,
+        lastError: status.lastError,
+        qualityScore: status.qualityScore,
+        qualityLevel: status.qualityLevel,
+        audioRms,
+        silentSec,
+        sourceIndex: status.sourceIndex,
+        provider,
+        failoversLastMin: failoversWindow.filter(ts => Date.now() - ts < 60000).length,
+      };
+      const vr = validateStream(vin);
+      setValidation(vr);
+      setSlateText(renderSlateText(vin, vr));
+      // Auto show slate on high/critical
+      if ((vr.severity === 'high' || vr.severity === 'critical') && !showSlate) setShowSlate(true);
+      // Auto JIRA ticket depending on severity
+      try {
+        const cfg = getMetricsConfig();
+        const threshold = cfg?.jira?.threshold ?? 'critical';
+        const rank = (s: string) => ({ low: 0, medium: 1, high: 2, critical: 3 } as any)[s] ?? 0;
+        if (cfg?.jira?.enabled && cfg.jira.apiUrl && rank(vr.severity) >= rank(threshold)) {
+          const last = lastJiraAutoRef.current;
+          const now = Date.now();
+          // rate-limit: once per 2 minutes per player unless severity increases
+          if (!last || now - last.ts > 120000 || rank(vr.severity) > rank(last.severity)) {
+            lastJiraAutoRef.current = { ts: now, severity: vr.severity };
+            const payload = {
+              ts: now,
+              severity: vr.severity,
+              issues: vr.issues,
+              slate: slateText,
+              url,
+              provider,
+              sourceIndex: activeSourceIndex,
+              auto: true,
+            };
+            fetch(cfg.jira.apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).catch(() => {});
+          }
+        }
+      } catch { /* ignore */ }
+      // Update metrics status indicator
+      setMetricsUi(getMetricsStatus());
     }, 3000);
     return () => clearInterval(interval);
-  }, [autoRetry, lastHealthTs, backupsList.length, activeSourceIndex, liveLatency]);
+  }, [autoRetry, lastHealthTs, backupsList.length, activeSourceIndex, liveLatency, audioRms, silentSec, provider, showSlate]);
 
   // Respond to level selection changes
   useEffect(() => {
@@ -224,6 +315,18 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
     if (!hls) return;
     hls.currentLevel = currentLevel; // -1 auto
   }, [currentLevel]);
+
+  // Respond to track selections
+  useEffect(() => {
+    const hls: any = hlsRef.current as any;
+    if (!hls) return;
+    if (audioTrackId >= 0) hls.audioTrack = audioTrackId;
+  }, [audioTrackId]);
+  useEffect(() => {
+    const hls: any = hlsRef.current as any;
+    if (!hls) return;
+    if (subtitleTrackId >= 0) hls.subtitleTrack = subtitleTrackId; else if (subtitleTrackId === -1) hls.subtitleDisplay = false;
+  }, [subtitleTrackId]);
 
   // Attach basic media listeners for state & stats
   useEffect(() => {
@@ -369,6 +472,16 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
     else el.requestFullscreen?.().catch(() => {});
   }, []);
 
+  const goLive = useCallback(() => {
+    const vid = videoRef.current; if (!vid) return;
+    try {
+      if (vid.seekable && vid.seekable.length) {
+        const end = vid.seekable.end(vid.seekable.length - 1);
+        vid.currentTime = Math.max(0, end - 3);
+      }
+    } catch { /* ignore */ }
+  }, []);
+
   const togglePiP = useCallback(async () => {
     const v = videoRef.current as any;
     if (!v) return;
@@ -428,8 +541,8 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   const playPause = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
-    if (v.paused) v.play().catch(() => {});
-    else v.pause();
+  if (v.paused) { v.play().then(() => publishEvent('play')).catch(() => {}); }
+  else { v.pause(); publishEvent('pause'); }
   }, []);
 
   // Keyboard shortcuts on container (registered after handlers are defined)
@@ -493,6 +606,26 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   const retryId = `retry-${uid}`;
   const qualityId = `quality-${uid}`;
 
+  const createJira = useCallback(async () => {
+    try {
+      const payload = {
+        ts: Date.now(),
+        severity: validation.severity,
+        issues: validation.issues,
+        slate: slateText,
+        url,
+        provider,
+        sourceIndex: activeSourceIndex,
+      };
+      const cfg = getMetricsConfig();
+      const endpoint = cfg?.jira?.apiUrl || '/api/jira';
+      await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      alert('Jira ticket requested.');
+    } catch {
+      alert('Failed to request Jira. Configure backend.');
+    }
+  }, [validation, slateText, url, provider, activeSourceIndex]);
+
   return (
   <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', gap: 8, border: `2px solid ${quality.level === 'green' ? '#19b36b' : quality.level === 'orange' ? '#ff9f1a' : '#ff4d4f'}`, borderRadius: 10, padding: 6 }}>
       <div style={{ position: 'relative' }}>
@@ -506,10 +639,14 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
         >
           <track kind="captions" label="English" srcLang="en" src="data:text/vtt;base64,V0VCVlRUCg==" default />
         </video>
-        {/* Status pill */}
+  {/* Status pill */}
         <div style={{ position: 'absolute', right: 8, top: 8, background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: 11, padding: '2px 8px', borderRadius: 999 }}>
           <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 8, marginRight: 6, background: quality.level === 'green' ? '#19b36b' : quality.level === 'orange' ? '#ff9f1a' : '#ff4d4f' }} />
           {quality.level.toUpperCase()}
+        </div>
+        {/* Metrics status */}
+        <div title="Metrics status" style={{ position: 'absolute', right: 8, top: 30, background: 'rgba(0,0,0,0.5)', color: '#9fd3ff', fontSize: 10, padding: '2px 6px', borderRadius: 6 }}>
+          {metricsUi.enabled ? `pub:${metricsUi.publishedCount} • q:${metricsUi.queuedStatuses}/${metricsUi.queuedEvents} • last:${metricsUi.lastPublishTs ? new Date(metricsUi.lastPublishTs).toLocaleTimeString() : '-'}` : 'metrics off'}
         </div>
         {/* Audio RMS mini-meter */}
         <div style={{ position: 'absolute', left: 8, top: 8, width: 120, height: 8, background: 'rgba(255,255,255,0.2)', borderRadius: 4, overflow: 'hidden' }}>
@@ -525,6 +662,20 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
             <div>Audio: {Math.round(audioRms * 100)}% {silentSec > 5 ? '• silence' : ''}</div>
           </div>
         )}
+        {/* Technical issues slate overlay */}
+        {showSlate && (
+          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.72)', color: '#fff', display: 'flex', flexDirection: 'column', padding: 12, gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong>Technical Issues</strong>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button onClick={() => setShowSlate(false)}>Close</button>
+                <button onClick={() => navigator.clipboard?.writeText(slateText)}>Copy</button>
+                <button onClick={createJira}>Create Jira</button>
+              </div>
+            </div>
+            <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, lineHeight: 1.3, margin: 0 }}>{slateText}</pre>
+          </div>
+        )}
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
@@ -535,6 +686,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   <button onClick={toggleFullscreen} style={{ padding: '4px 8px' }}>Full</button>
   <button onClick={() => setShowStats((s) => !s)} style={{ padding: '4px 8px' }}>{showStats ? 'Hide Stats' : 'Show Stats'}</button>
         <button onClick={reloadSource} style={{ padding: '4px 8px' }}>Reload</button>
+  <button onClick={goLive} style={{ padding: '4px 8px' }}>Go Live</button>
   <label htmlFor={retryId} style={{ fontSize: 12, color: '#666' }}>Auto-retry</label>
   <input id={retryId} type="checkbox" checked={autoRetry} onChange={(e) => setAutoRetry(e.target.checked)} />
         <button onClick={togglePiP} style={{ padding: '4px 8px' }}>PiP</button>
@@ -546,6 +698,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
           ))}
         </select>
         <button onClick={copyDiagnostics} style={{ padding: '4px 8px' }}>Copy diag</button>
+  <button onClick={() => setShowSlate((s) => !s)} style={{ padding: '4px 8px' }}>{showSlate ? 'Hide Slate' : 'Show Slate'}</button>
         {/* Manual remediation tools */}
         <label style={{ fontSize: 12, color: '#666' }}>Remediate</label>
         <select onChange={(e) => {
@@ -604,6 +757,23 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
             </select>
             <button onClick={setAutoQuality} style={{ padding: '4px 8px' }}>Auto</button>
             <button onClick={forceLowestQuality} style={{ padding: '4px 8px' }}>Lowest</button>
+          </>
+        )}
+        {audioTracks.length > 0 && (
+          <>
+            <label style={{ fontSize: 12, color: '#666', marginLeft: 8 }}>Audio:</label>
+            <select value={audioTrackId} onChange={(e) => setAudioTrackId(parseInt(e.target.value, 10))}>
+              {audioTracks.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </>
+        )}
+        {subtitleTracks.length > 0 && (
+          <>
+            <label style={{ fontSize: 12, color: '#666', marginLeft: 8 }}>Subs:</label>
+            <select value={subtitleTrackId} onChange={(e) => setSubtitleTrackId(parseInt(e.target.value, 10))}>
+              <option value={-1}>Off</option>
+              {subtitleTracks.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
           </>
         )}
       </div>

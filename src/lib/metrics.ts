@@ -13,7 +13,111 @@ export type StreamStatus = {
   qualityLevel: 'red' | 'orange' | 'green';
 };
 
-// Placeholder for CloudWatch / external telemetry integration.
-export async function publishMetrics(_status: StreamStatus): Promise<void> {
-  // no-op for local demo; wire AWS SDK PutMetricData here later.
+type MetricsConfig = {
+  enabled: boolean;
+  apiUrl?: string;
+  apiKey?: string;
+  namespace?: string;
+  tenant?: string;
+  jira?: {
+    enabled?: boolean;
+    apiUrl?: string; // separate endpoint to trigger Jira creation
+    threshold?: 'low' | 'medium' | 'high' | 'critical';
+  };
+};
+
+type Envelope = {
+  sessionId: string;
+  userAgent: string;
+  tenant?: string;
+  namespace?: string;
+  statuses: StreamStatus[];
+  events: Array<{ ts: number; type: string; data?: any }>;
+};
+
+let cfg: MetricsConfig | null = null;
+let sessionId: string = '';
+let queue: Envelope['statuses'] = [];
+let evQueue: Envelope['events'] = [];
+let loadOnce: Promise<void> | null = null;
+let lastPublishTs: number = 0;
+let publishedCount: number = 0;
+
+function uuid(): string {
+  if ((globalThis as any).crypto?.randomUUID) return (globalThis as any).crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+async function ensureConfig(): Promise<void> {
+  if (loadOnce) return loadOnce;
+  loadOnce = (async () => {
+    sessionId = uuid();
+    try {
+      const res = await fetch('metrics-config.json', { cache: 'no-store' });
+      if (res.ok) cfg = (await res.json()) as MetricsConfig;
+      else cfg = { enabled: false };
+    } catch {
+      cfg = { enabled: false };
+    }
+  })();
+  return loadOnce;
+}
+
+function flush() {
+  if (!cfg?.enabled || !cfg.apiUrl) { queue = []; evQueue = []; return; }
+  if (queue.length === 0 && evQueue.length === 0) return;
+  const body: Envelope = {
+    sessionId,
+    userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown',
+    tenant: cfg.tenant,
+    namespace: cfg.namespace,
+    statuses: queue.splice(0, queue.length),
+    events: evQueue.splice(0, evQueue.length),
+  };
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (cfg.apiKey) headers['x-api-key'] = cfg.apiKey;
+  try {
+    if (navigator.sendBeacon) {
+      const blob = new Blob([JSON.stringify(body)], { type: 'application/json' });
+      navigator.sendBeacon(cfg.apiUrl!, blob);
+      lastPublishTs = Date.now();
+      publishedCount += body.statuses.length;
+    } else {
+      fetch(cfg.apiUrl!, { method: 'POST', headers, body: JSON.stringify(body), keepalive: true })
+        .then(() => { lastPublishTs = Date.now(); publishedCount += body.statuses.length; })
+        .catch(() => {});
+    }
+  } catch { /* ignore */ }
+}
+
+setInterval(flush, 5000);
+
+export async function publishMetrics(status: StreamStatus): Promise<void> {
+  await ensureConfig();
+  if (!cfg?.enabled) return;
+  queue.push(status);
+}
+
+export async function publishEvent(type: string, data?: any): Promise<void> {
+  await ensureConfig();
+  if (!cfg?.enabled) return;
+  evQueue.push({ ts: Date.now(), type, data });
+}
+
+export function getMetricsStatus() {
+  return {
+    enabled: !!cfg?.enabled,
+    lastPublishTs,
+    publishedCount,
+    queuedStatuses: queue.length,
+    queuedEvents: evQueue.length,
+  };
+}
+
+export function getMetricsConfig(): MetricsConfig | null {
+  return cfg;
 }
