@@ -62,6 +62,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   const [showSlate, setShowSlate] = useState<boolean>(false);
   const [validation, setValidation] = useState<ValidationResult>({ severity: 'low', issues: [] });
   const [slateText, setSlateText] = useState<string>('');
+  const [slateSuppressed, setSlateSuppressed] = useState<boolean>(false);
   const [metricsUi, setMetricsUi] = useState<{ enabled: boolean; lastPublishTs: number; publishedCount: number; queuedStatuses: number; queuedEvents: number }>({ enabled: false, lastPublishTs: 0, publishedCount: 0, queuedStatuses: 0, queuedEvents: 0 });
   const lastJiraAutoRef = useRef<{ ts: number; severity: string } | null>(null);
   const quality = useMemo(() => computeQuality({ bufferSec, bitrateKbps, droppedFrames, decodedFrames, lastError, liveLatency, audioRms, silentSec }), [bufferSec, bitrateKbps, droppedFrames, decodedFrames, lastError, liveLatency, audioRms, silentSec]);
@@ -298,8 +299,8 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   const unhealthy = (vr.severity === 'high' || vr.severity === 'critical') || (bufferSec <= 0.2);
       const healthy = !unhealthy && (quality.level !== 'red');
       setHealthyCount(c => healthy ? Math.min(c + 1, 10) : Math.max(0, c - 1));
-      // Auto-activate slate on high/critical
-      if ((vr.severity === 'high' || vr.severity === 'critical') && !showSlate) setShowSlate(true);
+  // Auto-activate slate on high/critical unless user suppressed it
+  if ((vr.severity === 'high' || vr.severity === 'critical') && !showSlate && !slateSuppressed) setShowSlate(true);
       // Ad fallback loop controller
       if (adsEnabled) {
         // Enter fallback
@@ -341,6 +342,11 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
     }, 3000);
     return () => clearInterval(interval);
   }, [autoRetry, lastHealthTs, backupsList.length, activeSourceIndex, liveLatency, audioRms, silentSec, provider, showSlate]);
+
+  // Re-arm slate after the stream is healthy for a bit
+  useEffect(() => {
+    if (healthyCount >= 2 && slateSuppressed) setSlateSuppressed(false);
+  }, [healthyCount, slateSuppressed]);
 
   // Respond to level selection changes
   useEffect(() => {
@@ -787,7 +793,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <strong>Technical Issues</strong>
               <div style={{ display: 'flex', gap: 8 }}>
-                <button onClick={() => setShowSlate(false)}>Close</button>
+                <button onClick={() => { setShowSlate(false); setSlateSuppressed(true); }}>Close</button>
                 <button onClick={() => navigator.clipboard?.writeText(slateText)}>Copy</button>
                 <button onClick={createJira}>Create Jira</button>
               </div>

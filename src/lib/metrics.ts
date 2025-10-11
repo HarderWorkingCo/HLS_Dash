@@ -63,6 +63,26 @@ async function ensureConfig(): Promise<void> {
     } catch {
       cfg = { enabled: false };
     }
+    // Runtime overrides (no rebuild): URL query & localStorage
+    try {
+      const u = new URL(window.location.href);
+      const qMetrics = u.searchParams.get('metrics');
+      const qIngest = u.searchParams.get('ingest');
+      const qNs = u.searchParams.get('ns');
+      const qTenant = u.searchParams.get('tenant');
+      const ls = window.localStorage;
+      const lsCfgRaw = ls.getItem('hls_dash_metrics_override');
+      const lsCfg = lsCfgRaw ? JSON.parse(lsCfgRaw) : null;
+      let localCfg: MetricsConfig = { ...(cfg || { enabled: false }) } as MetricsConfig;
+      if (lsCfg && typeof lsCfg === 'object') localCfg = { ...localCfg, ...lsCfg };
+      if (qMetrics != null) localCfg.enabled = qMetrics === '1' || qMetrics.toLowerCase() === 'true';
+      if (qIngest) localCfg.apiUrl = qIngest;
+      if (qNs) localCfg.namespace = qNs;
+      if (qTenant) localCfg.tenant = qTenant;
+      cfg = localCfg;
+    } catch {
+      // ignore override errors
+    }
   })();
   return loadOnce;
 }
