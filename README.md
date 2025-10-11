@@ -1,4 +1,34 @@
-# HLS Video Player Dashboard
+# HLS_Dash
+
+A simple React + TypeScript dashboard demonstrating HLS playback via hls.js with quality selection, recovery, and diagnostics.
+
+## Features
+- hls.js with error recovery and native HLS fallback
+- Quality selector (Auto/levels, quick Auto/Lowest)
+- Controls: play/pause, mute, volume, fullscreen, reload
+- Diagnostics overlay: buffer, bitrate, frames, last error
+- Three-URL dashboard with sample picker and defaults
+
+## Run (dev)
+```bash
+npm ci
+npm start
+```
+http://localhost:3000
+
+## Build (prod)
+```bash
+NODE_ENV=production npm run build
+npx serve dist
+```
+
+## Deploy (GitHub Pages)
+- CI workflow builds on push to `main` and publishes `dist/` to `gh-pages`.
+- Live: https://jw-flo.github.io/HLS_Dash/
+
+## Notes
+- Bundle size warnings are expected for the POC. Code-splitting can be added later.
+- Deprecated inflight path removed via npm overrides; modern glob/rimraf pinned.# HLS Video Player Dashboard
 
 A React-based dashboard for streaming HLS (HTTP Live Streaming) video content with support for multiple concurrent video streams.
 
