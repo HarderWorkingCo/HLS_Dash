@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import StatusBar from './components/StatusBar';
 import Header from './components/Header';
+import FirstRun from './components/FirstRun';
 import HlsPlayer from './components/HlsPlayer';
 import { DEFAULTS, SAMPLES } from './lib/samples';
 import { getMetricsConfig, saveMetricsOverride, clearMetricsOverride, reloadMetricsConfig } from './lib/metrics';
@@ -365,6 +366,7 @@ const App: React.FC = () => {
     <div style={{ padding: 0 }}>
   <Header />
   <StatusBar />
+  <FirstRun onPickDemo={(i) => { const s = SAMPLES[i]; if (!s) return; setUrls([s.url, ...urls.slice(1)]); if (s.backups?.length) setBackups([s.backups.join(', '), ...backups.slice(1)]); }} onShowAdmin={() => setShowApiMgr(true)} />
       <div style={{ padding: 16 }}>
   <h1 style={{ margin: '8px 0' }}>HLS Dashboard</h1>
   <p style={{ marginTop: 0, color: '#666' }}>Paste one or more HLS .m3u8 URLs and press Enter; quality can be set per player.</p>
