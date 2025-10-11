@@ -11,8 +11,8 @@ try { GIT_SHA = execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'igno
 module.exports = {
   mode: process.env.NODE_ENV === "production" ? "production" : "development",
   entry: {
-    main: "./src/index.tsx",
-    widget: "./src/embed.ts",
+  main: "./src/index.jsx",
+  widget: "./src/embed.js",
   },
   output: {
     path: path.resolve(__dirname, "dist"),
@@ -22,7 +22,7 @@ module.exports = {
   module: {
     rules: [
       {
-        test: /\.(ts|tsx)$/,
+        test: /\.(js|jsx|ts|tsx)$/,
         exclude: /node_modules/,
         use: [
           {
@@ -35,9 +35,6 @@ module.exports = {
               ],
             },
           },
-          {
-            loader: "ts-loader",
-          },
         ],
       },
       {
@@ -47,7 +44,7 @@ module.exports = {
     ],
   },
   resolve: {
-    extensions: [".tsx", ".ts", ".js"],
+  extensions: [".tsx", ".ts", ".jsx", ".js"],
   },
   plugins: [
     new HtmlWebpackPlugin({
