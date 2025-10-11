@@ -3,8 +3,9 @@ import Hls, { type Level, type ErrorData } from 'hls.js';
 import { loadAds, type AdItem } from '../lib/ads';
 import { computeQuality } from '../lib/quality';
 import { publishMetrics, publishEvent, getMetricsStatus, getMetricsConfig } from '../lib/metrics';
+import { forwardProgramOutput } from '../lib/controlPlane';
 import { validateStream, renderSlateText, type ValidationInput, type ValidationResult } from '../lib/validator';
-import { updateBaseline, evaluateAgainstBaseline } from '../lib/aiBaseline';
+import { updateBaseline, evaluateAgainstBaseline, resetBaseline } from '../lib/aiBaseline';
 
 type HlsPlayerProps = {
   url: string;
@@ -397,7 +398,11 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
     adIndexRef.current++;
     // Load source
     destroyAdPlayer();
-    setMode('ad');
+  setMode('ad');
+  // announce program decision
+  const ev = { mode: 'ad' as const };
+  publishEvent('program.output', ev);
+  forwardProgramOutput(ev).catch(() => {});
     const isHls = /\.m3u8($|\?)/i.test(next.src);
     try {
       if (isHls && Hls.isSupported()) {
@@ -459,8 +464,10 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
         return next;
       });
     }, 1000) as unknown as number;
-    // publish program decision for downstream systems
-    publishEvent('program.output', { mode: 'slate_brb', seconds });
+  // publish program decision for downstream systems
+  const ev = { mode: 'slate_brb' as const, seconds };
+  publishEvent('program.output', ev);
+  forwardProgramOutput(ev).catch(() => {});
   }, [scheduleSlateToAd]);
 
   const stopAdsAndReturnLive = useCallback(() => {
@@ -470,7 +477,9 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
     setShowSlate(false);
   if (brbIntervalRef.current) { window.clearInterval(brbIntervalRef.current); brbIntervalRef.current = null; }
     const vid = videoRef.current; if (vid) vid.play().catch(() => {});
-  publishEvent('program.output', { mode: 'live' });
+  const ev = { mode: 'live' as const };
+  publishEvent('program.output', ev);
+  forwardProgramOutput(ev).catch(() => {});
   }, [destroyAdPlayer]);
 
   // Respond to track selections
@@ -786,12 +795,12 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   }, [validation, slateText, url, provider, activeSourceIndex]);
 
   return (
-    <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', gap: 8, border: `2px solid ${quality.level === 'green' ? '#19b36b' : quality.level === 'orange' ? '#ff9f1a' : '#ff4d4f'}`, borderRadius: 10, padding: 6 }}>
-      <div style={{ position: 'relative' }}>
+  <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', gap: 8, border: `2px solid ${quality.level === 'green' ? '#19b36b' : quality.level === 'orange' ? '#ff9f1a' : '#ff4d4f'}`, borderRadius: 10, padding: 6, height: '100%' }}>
+    <div style={{ position: 'relative', aspectRatio: '16 / 9' as any }}>
         {/* Live stream video */}
         <video
           ref={videoRef}
-          style={{ width: '100%', background: '#000', borderRadius: 8 }}
+      style={{ width: '100%', height: '100%', background: '#000', borderRadius: 8, objectFit: 'cover' }}
           controls={controls}
           muted={isMuted}
           poster={poster}
@@ -802,7 +811,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
         {/* Ad video overlay (visible only in ad mode) */}
         <video
           ref={adVideoRef}
-          style={{ display: mode === 'ad' ? 'block' : 'none', position: 'absolute', inset: 0, width: '100%', height: '100%', background: '#000', borderRadius: 8 }}
+          style={{ display: mode === 'ad' ? 'block' : 'none', position: 'absolute', inset: 0, width: '100%', height: '100%', background: '#000', borderRadius: 8, objectFit: 'cover' }}
           muted={false}
           playsInline
           controls={false}
@@ -965,6 +974,13 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
               <option value="cap360p">Cap ≤360p</option>
               <option value="backup">Switch to backup</option>
             </select>
+            <button onClick={() => {
+              // One-click remediation: reset baseline, lowest quality, seek live, restart load
+              try { resetBaseline(effectiveUrl); } catch {/* ignore */}
+              forceLowestQuality();
+              const hls = hlsRef.current; try { hls?.stopLoad(); hls?.startLoad(); } catch { /* ignore */ }
+              goLive();
+            }} style={{ padding: '4px 8px' }}>Remediate</button>
             <button onClick={toggleFullscreen} style={{ padding: '4px 8px' }}>Full</button>
           </div>
         )}

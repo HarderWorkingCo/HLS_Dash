@@ -5,6 +5,7 @@
   "namespace": "HLS_Dash",
   "tenant": "demo",
   "adsUrl": "",
+  "controlPlaneWebhookUrl": "",
   "jira": {
     "enabled": false,
     "apiUrl": "",

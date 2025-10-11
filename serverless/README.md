@@ -6,6 +6,7 @@ This folder provides a minimal Lambda handler that accepts batched telemetry fro
 
 - handler.mjs — Lambda entrypoint (Node 20.x). Uses AWS SDK v3 (`@aws-sdk/client-cloudwatch`).
 - dashboard.json — Sample CloudWatch dashboard with BufferSeconds, BitrateKbps, QualityScore, LiveLatency, and frame counters.
+ - control webhook — lightweight forwarder for program.output decisions (POST /control).
 
 ## IAM Policy
 
@@ -129,3 +130,21 @@ In `public/metrics-config.json` set:
 ```
 
 This enables periodic batching of metrics to the ingest endpoint and optional auto-Jira creation if a Jira proxy endpoint is provided.
+
+### Control plane webhook
+
+Optionally set an environment variable on the Lambda:
+
+```
+CONTROL_PLANE_WEBHOOK_URL=https://your-control.example.com/program
+```
+
+The frontend can be configured to call the control webhook via runtime config or URL query:
+
+```
+{
+  "controlPlaneWebhookUrl": "https://<api-id>.execute-api.<region>.amazonaws.com/prod/control"
+}
+```
+
+Or append `?control=https://.../control` to the dashboard URL. The player emits program.output decisions: `live`, `slate_brb`, and `ad`.

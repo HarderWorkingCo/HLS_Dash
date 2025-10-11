@@ -82,3 +82,37 @@ function cors() {
     'Access-Control-Allow-Headers': 'Content-Type,x-api-key,Authorization',
   } as Record<string, string>;
 }
+
+// Lightweight control-plane forwarder for program.output events
+// Accepts POST body { mode: string, sourceIndex?: number, meta?: any }
+// Forwards to process.env.CONTROL_PLANE_WEBHOOK_URL if set; otherwise no-op.
+export const control = async (event: any) => {
+  const method = event.httpMethod || event.requestContext?.http?.method || 'POST';
+  if (method === 'OPTIONS') return { statusCode: 200, headers: cors(), body: '' };
+  try {
+    const body = typeof event.body === 'string' ? JSON.parse(event.body) : (event.body || {});
+    const payload = {
+      ts: Date.now(),
+      mode: body?.mode ?? 'unknown',
+      sourceIndex: body?.sourceIndex ?? 0,
+      meta: body?.meta ?? {},
+      userAgent: event.headers?.['user-agent'] || event.headers?.['User-Agent'] || 'unknown',
+    };
+    const url: string | undefined = process.env.CONTROL_PLANE_WEBHOOK_URL;
+    if (url) {
+      try {
+        await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+      } catch (e) {
+        console.error('control forward failed', e);
+      }
+    }
+    return { statusCode: 200, headers: cors(), body: JSON.stringify({ ok: true }) };
+  } catch (e: any) {
+    console.error('control error', e);
+    return { statusCode: 500, headers: cors(), body: JSON.stringify({ ok: false, error: e?.message || 'error' }) };
+  }
+};

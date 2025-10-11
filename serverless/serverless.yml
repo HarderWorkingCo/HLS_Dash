@@ -12,6 +12,7 @@ provider:
     cors:
       allowedOrigins:
         - https://jw-flo.github.io
+        - "*"
       allowedMethods:
         - OPTIONS
         - POST
@@ -27,6 +28,12 @@ functions:
     events:
       - httpApi:
           path: /ingest
+          method: post
+  control:
+    handler: handler.control
+    events:
+      - httpApi:
+          path: /control
           method: post
 
 plugins: []

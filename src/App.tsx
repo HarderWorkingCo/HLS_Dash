@@ -51,7 +51,7 @@ const App: React.FC = () => {
   }, []);
   const gridTemplate = useMemo(() => ({
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+  gridTemplateColumns: 'repeat(3, minmax(320px, 1fr))',
     gap: 16,
     alignItems: 'start' as const,
   }), []);
@@ -109,6 +109,7 @@ const App: React.FC = () => {
   const [jiraThresh, setJiraThresh] = useState<string>(cfg.jira?.threshold || 'critical');
   const [jiraAuth, setJiraAuth] = useState<string>(cfg.jira?.authHeader || '');
     const [adsUrl, setAdsUrl] = useState<string>(cfg.adsUrl || '');
+  const [controlUrl, setControlUrl] = useState<string>((cfg as any)?.controlPlaneWebhookUrl || '');
 
     const save = async () => {
       saveMetricsOverride({
@@ -117,6 +118,7 @@ const App: React.FC = () => {
         namespace: ns || undefined,
         tenant: tenant || undefined,
         adsUrl: adsUrl || undefined,
+  controlPlaneWebhookUrl: controlUrl || undefined,
         jira: { enabled: true, apiUrl: jiraUrl || undefined, threshold: jiraThresh as any, authHeader: jiraAuth || undefined },
       });
       await reloadMetricsConfig();
@@ -173,6 +175,12 @@ const App: React.FC = () => {
         <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
           <button onClick={save}>Save</button>
           <button onClick={clear}>Clear Overrides</button>
+        </div>
+        <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', marginTop: 8 }}>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span style={{ width: 120, color: '#bbb', fontSize: 12 }}>Control Webhook</span>
+            <input value={controlUrl} onChange={e => setControlUrl(e.target.value)} placeholder="https://.../control" style={{ flex: 1, padding: '6px 8px' }} />
+          </label>
         </div>
       </div>
     );
@@ -243,9 +251,9 @@ const App: React.FC = () => {
         <button onClick={resetDefaults} style={{ height: 32, padding: '0 10px' }}>Reset Defaults</button>
       </div>
 
-      <div style={gridTemplate}>
+    <div style={{ ...gridTemplate, gridAutoRows: '1fr' }}>
         {urls.map((u, i) => (
-          <div key={`card-${i}`} style={{ background: '#111', borderRadius: 8, padding: 8 }}>
+      <div key={`card-${i}`} style={{ background: '#111', borderRadius: 8, padding: 8, display: 'flex', flexDirection: 'column', height: '100%' }}>
             <HlsPlayer url={u} backups={backups[i]} provider={providers[i]} autoPlay={autoplay} muted={muted} lowLatencyMode={llMode} liveSyncDuration={liveSync} startAtLowest={startLowest} onError={(err) => setErrors((prev) => {
               const next = [...prev];
               if (err === null) {

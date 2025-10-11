@@ -20,6 +20,7 @@ type MetricsConfig = {
   namespace?: string;
   tenant?: string;
   adsUrl?: string; // optional override for ads cache JSON
+  controlPlaneWebhookUrl?: string; // optional: program.output webhook
   jira?: {
     enabled?: boolean;
     apiUrl?: string; // separate endpoint to trigger Jira creation
@@ -78,6 +79,7 @@ async function ensureConfig(): Promise<void> {
       const qIngest = u.searchParams.get('ingest');
       const qNs = u.searchParams.get('ns');
       const qTenant = u.searchParams.get('tenant');
+  const qControl = u.searchParams.get('control');
       const ls = window.localStorage;
       const lsCfgRaw = ls.getItem('hls_dash_metrics_override');
       const lsCfg = lsCfgRaw ? JSON.parse(lsCfgRaw) : null;
@@ -87,6 +89,7 @@ async function ensureConfig(): Promise<void> {
       if (qIngest) localCfg.apiUrl = qIngest;
       if (qNs) localCfg.namespace = qNs;
       if (qTenant) localCfg.tenant = qTenant;
+  if (qControl) localCfg.controlPlaneWebhookUrl = qControl;
       cfg = localCfg;
   // Notify listeners
   try { window.dispatchEvent(new CustomEvent('hls_dash_config_updated', { detail: cfg })); } catch { void 0; }
