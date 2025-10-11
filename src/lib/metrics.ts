@@ -51,6 +51,14 @@ export type MetricsConfig = {
     threshold?: number; // degrade severity threshold 0..1 (default 0.35)
     brbSeconds?: number; // BRB slate seconds before ads (default 15)
   };
+  resilience?: {
+    manifestTimeoutMs?: number; // network timeout
+    levelTimeoutMs?: number;
+    maxRetries?: number; // per stage
+    failoverAfterSec?: number; // seconds of stall before rotating source
+    corsProxy?: string; // optional proxy prefix for tests
+    preflightHead?: boolean; // HEAD before using a URL
+  };
 };
 
 type Envelope = {

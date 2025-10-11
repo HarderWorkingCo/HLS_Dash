@@ -96,13 +96,34 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
 
     if (Hls.isSupported()) {
       const cfg: any = { enableWorker: true };
+      const rcfg = getMetricsConfig()?.resilience;
+      if (rcfg?.manifestTimeoutMs) cfg.manifestLoadingTimeOut = rcfg.manifestTimeoutMs;
+      if (rcfg?.levelTimeoutMs) cfg.levelLoadingTimeOut = rcfg.levelTimeoutMs;
+      if (typeof rcfg?.maxRetries === 'number') {
+        cfg.manifestLoadingMaxRetry = rcfg.maxRetries;
+        cfg.levelLoadingMaxRetry = rcfg.maxRetries;
+        cfg.fragLoadingMaxRetry = rcfg.maxRetries;
+      }
       if (typeof lowLatencyMode === 'boolean') cfg.lowLatencyMode = lowLatencyMode;
       if (typeof liveSyncDuration === 'number' && liveSyncDuration > 0) cfg.liveSyncDuration = liveSyncDuration;
       const hls = new Hls(cfg);
       hlsRef.current = hls;
       hls.attachMedia(video);
       hls.on(Hls.Events.MEDIA_ATTACHED, () => {
-        hls.loadSource(effectiveUrl);
+        // Optional CORS proxy and preflight
+        const srcUrl = (() => {
+          const rcfg = getMetricsConfig()?.resilience;
+          const px = rcfg?.corsProxy?.trim();
+          return px ? `${px.replace(/\/$/, '')}/${effectiveUrl}` : effectiveUrl;
+        })();
+        const start = async () => {
+          const rcfg = getMetricsConfig()?.resilience;
+          if (rcfg?.preflightHead) {
+            try { await fetch(srcUrl, { method: 'HEAD', mode: 'no-cors' as any }); } catch { /* ignore */ }
+          }
+          hls.loadSource(srcUrl);
+        };
+        start();
       });
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         setLevels(hls.levels);
@@ -251,7 +272,9 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
           // Restart load
           if (hls) { try { hls.startLoad(); } catch { /* ignore */ } }
         }
-        if (secondsSinceLastFrag > 30 && backupsList.length > 0) {
+  const rcfg = getMetricsConfig()?.resilience;
+  const failAfter = Math.max(20, rcfg?.failoverAfterSec ?? 30);
+  if (secondsSinceLastFrag > failAfter && backupsList.length > 0) {
           // Failover to next source (wrap around)
           const nextIdx = (activeSourceIndex + 1) % (backupsList.length + 1);
           setActiveSourceIndex(nextIdx);
@@ -960,6 +983,16 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
               if (idx >= 0) setCurrentLevel(idx);
               break;
             }
+            case 'cap720p': {
+              const idx = levels.findIndex(l => (l.height || 0) <= 720);
+              if (idx >= 0) setCurrentLevel(idx);
+              break;
+            }
+            case 'cap1080p': {
+              const idx = levels.findIndex(l => (l.height || 0) <= 1080);
+              if (idx >= 0) setCurrentLevel(idx);
+              break;
+            }
             case 'backup':
               if (backupsList.length > 0) {
                 setActiveSourceIndex((i) => (i + 1) % (backupsList.length + 1));
@@ -974,6 +1007,8 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
               <option value="seeklive">Seek live edge</option>
               <option value="hardreload">Hard reload</option>
               <option value="cap360p">Cap ≤360p</option>
+              <option value="cap720p">Cap ≤720p</option>
+              <option value="cap1080p">Cap ≤1080p</option>
               <option value="backup">Switch to backup</option>
             </select>
             <button onClick={() => {

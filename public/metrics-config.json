@@ -33,5 +33,13 @@
     "warmup": 20,
     "threshold": 0.35,
     "brbSeconds": 15
+  },
+  "resilience": {
+    "manifestTimeoutMs": 12000,
+    "levelTimeoutMs": 12000,
+    "maxRetries": 3,
+    "failoverAfterSec": 30,
+    "corsProxy": "",
+    "preflightHead": false
   }
 }
