@@ -367,7 +367,7 @@ const App = () => {
       <Header />
       <StatusBar />
       <div className="container">
-        <FirstRun onPickDemo={(i) => { const s = SAMPLES[i]; if (!s) return; setUrls([s.url, ...urls.slice(1)]); if (s.backups?.length) setBackups([s.backups.join(', '), ...backups.slice(1)]); }} onShowAdmin={() => setShowApiMgr(true)} />
+  <FirstRun onPickDemo={(i) => { const s = SAMPLES[i]; if (!s) return; setUrls([s.url, ...urls.slice(1)]); if (s.backups?.length) setBackups([s.backups.join(', '), ...backups.slice(1)]); }} />
         <h1 style={{ margin: '8px 0' }}>HLS Dashboard</h1>
         <p style={{ marginTop: 0, color: '#666' }}>Paste one or more HLS .m3u8 URLs and press Enter. Each player can set quality independently.</p>
 

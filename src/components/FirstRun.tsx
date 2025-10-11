@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 
 const key = 'hls_dash_first_run_dismissed';
 
-const FirstRun: React.FC<{ onPickDemo: (i: number) => void; onShowAdmin: () => void }> = ({ onPickDemo, onShowAdmin }) => {
+const FirstRun: React.FC<{ onPickDemo: (i: number) => void }> = ({ onPickDemo }) => {
   const [open, setOpen] = useState<boolean>(() => {
     try { return localStorage.getItem(key) !== '1'; } catch { return true; }
   });
@@ -18,7 +18,7 @@ const FirstRun: React.FC<{ onPickDemo: (i: number) => void; onShowAdmin: () => v
       <div style={{ color: '#a3a7ad', fontSize: 13, marginTop: 6 }}>
         Paste an HLS .m3u8 URL below or start with a demo stream. Admin tools are available from the header when enabled.
       </div>
-      <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+  <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
         <button onClick={() => { onPickDemo(0); setOpen(false); }}>Start Demo</button>
       </div>
     </div>
