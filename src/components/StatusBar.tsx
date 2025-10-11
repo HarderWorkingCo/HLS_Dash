@@ -23,7 +23,7 @@ export const StatusBar: React.FC = () => {
   }, []);
 
   return (
-    <div style={{ position: 'sticky', top: 0, zIndex: 50, display: 'flex', alignItems: 'center', gap: 8, background: '#0c0c0d', color: '#e5e7eb', padding: '6px 10px', borderBottom: '1px solid #1b1b1c' }}>
+    <div className="statusbar">
       {pill(`mode: ${mode}`, mode==='live'?'#9fe6a0':mode==='ad'?'#ffd27f':'#8ecaff')}
       {pill(`failovers: ${failovers}`, '#d1d5db')}
       <span style={{ fontSize: 12, opacity: 0.85 }}>last: {last}</span>

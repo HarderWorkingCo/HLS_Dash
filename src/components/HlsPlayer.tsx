@@ -826,7 +826,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   }, [validation, slateText, url, provider, activeSourceIndex]);
 
   return (
-  <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', gap: 8, border: `2px solid ${quality.level === 'green' ? '#19b36b' : quality.level === 'orange' ? '#ff9f1a' : '#ff4d4f'}`, borderRadius: 10, padding: 6, height: '100%' }}>
+  <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', gap: 8, border: `1px solid var(--border)`, borderRadius: 10, padding: 8, height: '100%', background: 'var(--panel)' }}>
     <div style={{ position: 'relative', aspectRatio: '16 / 9' as any }}>
         {/* Live stream video */}
         <video
@@ -909,7 +909,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
       </div>
 
       {/* Toolbar (compact primary row + advanced) */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, background: '#f5f5f7', borderRadius: 8, padding: 8 }}>
+  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, background: 'var(--panel-2)', borderRadius: 8, padding: 8, border: '1px solid var(--border)' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
           <button onClick={playPause} style={{ padding: '4px 8px' }}>{isPlaying ? 'Pause' : 'Play'}</button>
           <button onClick={() => setIsMuted((m) => !m)} style={{ padding: '4px 8px' }}>{isMuted ? 'Unmute' : 'Mute'}</button>

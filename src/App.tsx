@@ -137,6 +137,34 @@ const App: React.FC = () => {
     setProfiles(next);
     try { localStorage.setItem(PROFILES_KEY, JSON.stringify(next)); } catch { /* ignore */ }
   };
+  const exportProfile = (name?: string) => {
+    const p = name ? profiles.find(x => x.name === name) : undefined;
+    const data = p || { name: profileName || `profile-${Date.now()}`, urls, backups, providers };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `${data.name}.hlsdash.profile.json`; a.click();
+    URL.revokeObjectURL(url);
+  };
+  const importProfile = () => {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/json';
+    inp.onchange = async () => {
+      const file = (inp.files && inp.files[0]) || null; if (!file) return;
+      const text = await file.text();
+      try {
+        const json = JSON.parse(text);
+        if (Array.isArray(json?.urls) && Array.isArray(json?.backups) && Array.isArray(json?.providers)) {
+          setUrls(json.urls); setBackups(json.backups); setProviders(json.providers); setErrors(Array(json.urls.length).fill(null));
+          setProfileName(json.name || '');
+        } else {
+          alert('Invalid profile format');
+        }
+      } catch {
+        alert('Invalid profile JSON');
+      }
+    };
+    inp.click();
+  };
 
   const AdminApiManager: React.FC = () => {
     const cfg = getMetricsConfig() || { enabled: false };
@@ -315,7 +343,7 @@ const App: React.FC = () => {
 
       {adminEnabled && showApiMgr && <AdminApiManager />}
 
-  <div style={{ display: 'flex', gap: 12, margin: '12px 0', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+  <div className="panel" style={{ display: 'flex', gap: 12, margin: '12px 0', padding: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <label style={{ fontSize: 12, color: '#666' }}>Autoplay</label>
           <input type="checkbox" checked={autoplay} onChange={(e) => setAutoplay(e.target.checked)} />
@@ -381,9 +409,11 @@ const App: React.FC = () => {
             {profiles.map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
           </select>
           <button onClick={() => { if (profileName) deleteProfile(profileName); }}>Delete Profile</button>
+          <button onClick={() => exportProfile(profileName || undefined)}>Export</button>
+          <button onClick={importProfile}>Import</button>
         </div>
         {urls.map((u, i) => (
-      <div key={`card-${i}`} style={{ background: '#111', borderRadius: 8, padding: 8, display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <div key={`card-${i}`} className="panel" style={{ padding: 8, display: 'flex', flexDirection: 'column', height: '100%' }}>
             <HlsPlayer url={u} backups={backups[i]} provider={providers[i]} autoPlay={autoplay} muted={muted} lowLatencyMode={llMode} liveSyncDuration={liveSync} startAtLowest={startLowest} onError={(err) => setErrors((prev) => {
               const next = [...prev];
               if (err === null) {
