@@ -44,7 +44,7 @@ module.exports = {
     ],
   },
   resolve: {
-  extensions: [".tsx", ".ts", ".jsx", ".js"],
+  extensions: [".jsx", ".js", ".tsx", ".ts"],
   },
   plugins: [
     new HtmlWebpackPlugin({
