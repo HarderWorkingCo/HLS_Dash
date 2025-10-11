@@ -25,9 +25,9 @@ const usePersistedUrls = (key: string, fallback: string[]) => {
 
 const App: React.FC = () => {
   const [urls, setUrls] = usePersistedUrls('hls_dash_urls', DEFAULTS);
-  const [errors, setErrors] = useState<(string | null)[]>([null, null, null]);
-  const [backups, setBackups] = useState<string[]>(['', '', '']);
-  const [providers, setProviders] = useState<string[]>(['', '', '']);
+  const [errors, setErrors] = useState<(string | null)[]>(() => Array(Math.max(1, urls.length)).fill(null));
+  const [backups, setBackups] = useState<string[]>(() => Array(Math.max(1, urls.length)).fill(''));
+  const [providers, setProviders] = useState<string[]>(() => Array(Math.max(1, urls.length)).fill(''));
   const [autoplay, setAutoplay] = useState<boolean>(true);
   const [muted, setMuted] = useState<boolean>(true);
   const [llMode, setLlMode] = useState<boolean>(false);
@@ -51,7 +51,7 @@ const App: React.FC = () => {
   }, []);
   const gridTemplate = useMemo(() => ({
     display: 'grid',
-  gridTemplateColumns: 'repeat(3, minmax(320px, 1fr))',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
     gap: 16,
     alignItems: 'start' as const,
   }), []);
@@ -87,9 +87,23 @@ const App: React.FC = () => {
 
   const resetDefaults = () => {
     setUrls([...DEFAULTS]);
-  setErrors([null, null, null]);
-  setBackups(['', '', '']);
-  setProviders(['', '', '']);
+    setErrors(Array(DEFAULTS.length).fill(null));
+    setBackups(Array(DEFAULTS.length).fill(''));
+    setProviders(Array(DEFAULTS.length).fill(''));
+  };
+
+  const addStream = () => {
+    setUrls((prev) => [...prev, '']);
+    setErrors((prev) => [...prev, null]);
+    setBackups((prev) => [...prev, '']);
+    setProviders((prev) => [...prev, '']);
+  };
+
+  const removeStream = (i: number) => {
+    setUrls((prev) => prev.filter((_, idx) => idx !== i));
+    setErrors((prev) => prev.filter((_, idx) => idx !== i));
+    setBackups((prev) => prev.filter((_, idx) => idx !== i));
+    setProviders((prev) => prev.filter((_, idx) => idx !== i));
   };
 
   const onPickSample = (i: number, url: string) => {
@@ -110,6 +124,11 @@ const App: React.FC = () => {
   const [jiraAuth, setJiraAuth] = useState<string>(cfg.jira?.authHeader || '');
     const [adsUrl, setAdsUrl] = useState<string>(cfg.adsUrl || '');
   const [controlUrl, setControlUrl] = useState<string>((cfg as any)?.controlPlaneWebhookUrl || '');
+    const [ticketApi, setTicketApi] = useState<string>((cfg as any)?.ticketing?.apiUrl || '');
+    const [ticketAuth, setTicketAuth] = useState<string>((cfg as any)?.ticketing?.authHeader || '');
+    const [ticketProject, setTicketProject] = useState<string>((cfg as any)?.ticketing?.project || '');
+    const [storeType, setStoreType] = useState<string>((cfg as any)?.metricsStore?.type || 'none');
+    const [storeEndpoint, setStoreEndpoint] = useState<string>((cfg as any)?.metricsStore?.endpoint || '');
 
     const save = async () => {
       saveMetricsOverride({
@@ -120,6 +139,8 @@ const App: React.FC = () => {
         adsUrl: adsUrl || undefined,
   controlPlaneWebhookUrl: controlUrl || undefined,
         jira: { enabled: true, apiUrl: jiraUrl || undefined, threshold: jiraThresh as any, authHeader: jiraAuth || undefined },
+        ticketing: { apiUrl: ticketApi || undefined, authHeader: ticketAuth || undefined, project: ticketProject || undefined },
+        metricsStore: { type: (storeType as any) || 'none', endpoint: storeEndpoint || undefined },
       });
       await reloadMetricsConfig();
       alert('API config saved for this browser (localStorage).');
@@ -151,6 +172,20 @@ const App: React.FC = () => {
             <input value={tenant} onChange={e => setTenant(e.target.value)} placeholder="demo" style={{ flex: 1, padding: '6px 8px' }} />
           </label>
           <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span style={{ width: 120, color: '#bbb', fontSize: 12 }}>Store Type</span>
+            <select value={storeType} onChange={e => setStoreType(e.target.value)} style={{ flex: 1, padding: '6px 8px' }}>
+              <option value="none">none</option>
+              <option value="cloudwatch">cloudwatch</option>
+              <option value="opensearch">opensearch</option>
+              <option value="clickhouse">clickhouse</option>
+              <option value="s3">s3</option>
+            </select>
+          </label>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span style={{ width: 120, color: '#bbb', fontSize: 12 }}>Store Endpoint</span>
+            <input value={storeEndpoint} onChange={e => setStoreEndpoint(e.target.value)} placeholder="https://..." style={{ flex: 1, padding: '6px 8px' }} />
+          </label>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <span style={{ width: 120, color: '#bbb', fontSize: 12 }}>Jira API URL</span>
             <input value={jiraUrl} onChange={e => setJiraUrl(e.target.value)} placeholder="https://.../jira" style={{ flex: 1, padding: '6px 8px' }} />
           </label>
@@ -171,10 +206,18 @@ const App: React.FC = () => {
             <span style={{ width: 120, color: '#bbb', fontSize: 12 }}>Ads URL</span>
             <input value={adsUrl} onChange={e => setAdsUrl(e.target.value)} placeholder="/ad-cache.json or https://..." style={{ flex: 1, padding: '6px 8px' }} />
           </label>
-        </div>
-        <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-          <button onClick={save}>Save</button>
-          <button onClick={clear}>Clear Overrides</button>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span style={{ width: 120, color: '#bbb', fontSize: 12 }}>Ticket API</span>
+            <input value={ticketApi} onChange={e => setTicketApi(e.target.value)} placeholder="https://.../tickets" style={{ flex: 1, padding: '6px 8px' }} />
+          </label>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span style={{ width: 120, color: '#bbb', fontSize: 12 }}>Ticket Auth</span>
+            <input value={ticketAuth} onChange={e => setTicketAuth(e.target.value)} placeholder="Bearer ... (demo)" style={{ flex: 1, padding: '6px 8px' }} />
+          </label>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span style={{ width: 120, color: '#bbb', fontSize: 12 }}>Ticket Project</span>
+            <input value={ticketProject} onChange={e => setTicketProject(e.target.value)} placeholder="OPS" style={{ flex: 1, padding: '6px 8px' }} />
+          </label>
         </div>
         <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', marginTop: 8 }}>
           <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -182,14 +225,28 @@ const App: React.FC = () => {
             <input value={controlUrl} onChange={e => setControlUrl(e.target.value)} placeholder="https://.../control" style={{ flex: 1, padding: '6px 8px' }} />
           </label>
         </div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+          <button onClick={save}>Save</button>
+          <button onClick={clear}>Clear Overrides</button>
+          <button onClick={async () => {
+            const payload = { ts: Date.now(), demo: true };
+            const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+            try { if (ingest) await fetch(ingest, { method: 'POST', headers, body: JSON.stringify({ ...payload, kind: 'ingest.ping' }) }); } catch { /* ignore */ }
+            try { if (controlUrl) await fetch(controlUrl, { method: 'POST', headers, body: JSON.stringify({ ...payload, kind: 'control.ping' }) }); } catch { /* ignore */ }
+            try { if (jiraUrl) await fetch(jiraUrl, { method: 'POST', headers, body: JSON.stringify({ ...payload, kind: 'jira.ping' }) }); } catch { /* ignore */ }
+            try { if (ticketApi) await fetch(ticketApi, { method: 'POST', headers, body: JSON.stringify({ ...payload, kind: 'ticket.ping' }) }); } catch { /* ignore */ }
+            try { if (storeEndpoint) await fetch(storeEndpoint, { method: 'POST', headers, body: JSON.stringify({ ...payload, kind: 'store.ping' }) }); } catch { /* ignore */ }
+            alert('Demo test requests sent (errors ignored).');
+          }}>Test Endpoints (Demo)</button>
+        </div>
       </div>
     );
   };
 
   return (
     <div style={{ padding: 16 }}>
-      <h1 style={{ margin: '8px 0' }}>HLS Dashboard</h1>
-      <p style={{ marginTop: 0, color: '#666' }}>Paste up to three HLS .m3u8 URLs and press Enter; quality can be set per player.</p>
+  <h1 style={{ margin: '8px 0' }}>HLS Dashboard</h1>
+  <p style={{ marginTop: 0, color: '#666' }}>Paste one or more HLS .m3u8 URLs and press Enter; quality can be set per player.</p>
 
       {adminEnabled && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
@@ -213,7 +270,7 @@ const App: React.FC = () => {
           <label style={{ fontSize: 12, color: '#666' }}>Start Lowest</label>
           <input type="checkbox" checked={startLowest} onChange={(e) => setStartLowest(e.target.checked)} />
         </div>
-        {urls.map((u, i) => (
+  {urls.map((u, i) => (
           <div key={`input-${u}-${i}`} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 320 }}>
             <label style={{ fontSize: 12, color: '#666' }}>Stream {i + 1} URL</label>
             <input
@@ -246,12 +303,18 @@ const App: React.FC = () => {
             {errors[i] && (
               <span style={{ color: '#b30000', fontSize: 12 }}>Last error: {errors[i]}</span>
             )}
+            <div>
+              <button onClick={() => removeStream(i)} disabled={urls.length <= 1}>Remove</button>
+            </div>
           </div>
         ))}
-        <button onClick={resetDefaults} style={{ height: 32, padding: '0 10px' }}>Reset Defaults</button>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <button onClick={addStream} style={{ height: 32, padding: '0 10px' }}>Add Stream</button>
+          <button onClick={resetDefaults} style={{ height: 32, padding: '0 10px' }}>Reset Defaults</button>
+        </div>
       </div>
 
-    <div style={{ ...gridTemplate, gridAutoRows: '1fr' }}>
+  <div style={{ ...gridTemplate, gridAutoRows: '1fr' }}>
         {urls.map((u, i) => (
       <div key={`card-${i}`} style={{ background: '#111', borderRadius: 8, padding: 8, display: 'flex', flexDirection: 'column', height: '100%' }}>
             <HlsPlayer url={u} backups={backups[i]} provider={providers[i]} autoPlay={autoplay} muted={muted} lowLatencyMode={llMode} liveSyncDuration={liveSync} startAtLowest={startLowest} onError={(err) => setErrors((prev) => {

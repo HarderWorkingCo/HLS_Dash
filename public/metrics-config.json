@@ -6,6 +6,22 @@
   "tenant": "demo",
   "adsUrl": "",
   "controlPlaneWebhookUrl": "",
+  "ticketing": {
+    "apiUrl": "",
+    "authHeader": "",
+    "project": "",
+    "defaultSeverity": "critical"
+  },
+  "controlPlane": {
+    "webhookUrl": "",
+    "cdnPurgeUrl": "",
+    "setSlateUrl": "",
+    "setAdUrl": ""
+  },
+  "metricsStore": {
+    "type": "none",
+    "endpoint": ""
+  },
   "jira": {
     "enabled": false,
     "apiUrl": "",

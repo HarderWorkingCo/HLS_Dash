@@ -21,6 +21,24 @@ type MetricsConfig = {
   tenant?: string;
   adsUrl?: string; // optional override for ads cache JSON
   controlPlaneWebhookUrl?: string; // optional: program.output webhook
+  // Ticketing & orchestration endpoints (scaffold/demo-friendly)
+  ticketing?: {
+    apiUrl?: string;
+    authHeader?: string;
+    project?: string;
+    defaultSeverity?: 'low' | 'medium' | 'high' | 'critical';
+  };
+  controlPlane?: {
+    webhookUrl?: string; // alternative field
+    // optional: CDN/packager mock endpoints
+    cdnPurgeUrl?: string;
+    setSlateUrl?: string;
+    setAdUrl?: string;
+  };
+  metricsStore?: {
+    type?: 'cloudwatch' | 'opensearch' | 'clickhouse' | 's3' | 'none';
+    endpoint?: string; // write target (demo-safe)
+  };
   jira?: {
     enabled?: boolean;
     apiUrl?: string; // separate endpoint to trigger Jira creation
