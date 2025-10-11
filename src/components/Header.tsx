@@ -11,6 +11,7 @@ const Header: React.FC = () => {
   const [tenant, setTenant] = useState<string | undefined>(cfg0?.tenant);
   const [ns, setNs] = useState<string | undefined>(cfg0?.namespace);
   const [brand, setBrand] = useState<{ name?: string; logoUrl?: string } | undefined>(cfg0?.brand);
+  const [theme, setTheme] = useState<string>(() => { try { return localStorage.getItem('hls_dash_theme') || 'dark'; } catch { return 'dark'; } });
   useEffect(() => {
     const id = setInterval(() => setStatus(getMetricsStatus()), 3000);
   const onCfg = () => { const c = getMetricsConfig(); setTenant(c?.tenant); setNs(c?.namespace); setBrand(c?.brand); };
@@ -18,6 +19,9 @@ const Header: React.FC = () => {
     return () => { clearInterval(id); window.removeEventListener('hls_dash_config_updated', onCfg as any); };
   }, []);
   const version = (window as any).__BUILD_SHA__ || 'dev';
+  useEffect(() => {
+    try { document.documentElement.setAttribute('data-theme', theme); localStorage.setItem('hls_dash_theme', theme); } catch { /* ignore */ }
+  }, [theme]);
   return (
     <div className="statusbar" style={{ justifyContent: 'space-between' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -30,6 +34,7 @@ const Header: React.FC = () => {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <Pill title="metrics status" color={status.enabled ? '#123b22' : '#2a2f36'}>{status.enabled ? 'metrics:on' : 'metrics:off'}</Pill>
         {status.enabled && <span style={{ fontSize: 12, color: '#a9b1ba' }}>q:{status.queuedStatuses}/{status.queuedEvents}</span>}
+        <button onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'Light' : 'Dark'}</button>
       </div>
     </div>
   );

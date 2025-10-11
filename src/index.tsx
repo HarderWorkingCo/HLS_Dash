@@ -4,6 +4,7 @@ import App from './App';
 import './styles/tokens.css';
 import { publishEvent } from './lib/metrics';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ToastProvider } from './components/Toast';
 import { getMetricsConfig } from './lib/metrics';
 
 // Global error capture for enterprise observability
@@ -20,9 +21,11 @@ const root = ReactDOM.createRoot(rootElement);
 
 root.render(
   <React.StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
+    <ToastProvider>
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+    </ToastProvider>
   </React.StrictMode>
 );
 

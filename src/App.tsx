@@ -5,6 +5,7 @@ import FirstRun from './components/FirstRun';
 import HlsPlayer from './components/HlsPlayer';
 import { DEFAULTS, SAMPLES } from './lib/samples';
 import { getMetricsConfig, saveMetricsOverride, clearMetricsOverride, reloadMetricsConfig } from './lib/metrics';
+import { useToast } from './components/Toast';
 
 const usePersistedUrls = (key: string, fallback: string[]) => {
   const [urls, setUrls] = useState<string[]>(() => {
@@ -169,6 +170,7 @@ const App: React.FC = () => {
   };
 
   const AdminApiManager: React.FC = () => {
+    const toast = useToast();
     const cfg = getMetricsConfig() || { enabled: false };
     const [enabled, setEnabled] = useState<boolean>(!!cfg.enabled);
     const [ingest, setIngest] = useState<string>(cfg.apiUrl || '');
@@ -199,8 +201,8 @@ const App: React.FC = () => {
   metricsStore: { type: (storeType as any) || 'none', endpoint: storeEndpoint || undefined },
   slack: { webhookUrl: slackHook || undefined },
       });
-      await reloadMetricsConfig();
-      alert('API config saved for this browser (localStorage).');
+  await reloadMetricsConfig();
+  toast.push('Overrides saved');
     };
     const exportOverrides = () => {
       try {
@@ -233,8 +235,8 @@ const App: React.FC = () => {
       inp.click();
     };
     const clear = () => {
-      clearMetricsOverride();
-      alert('Local overrides cleared. Reloading config...');
+  clearMetricsOverride();
+  toast.push('Overrides cleared; reloading');
       reloadMetricsConfig().then(() => window.location.reload());
     };
     return (
@@ -319,9 +321,9 @@ const App: React.FC = () => {
         <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
           <button onClick={save}>Save</button>
           <button onClick={clear}>Clear Overrides</button>
-          <button onClick={async () => { try { if (slackHook) await fetch(slackHook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'HLS_Dash demo: Slack test ping' }) }); alert('Slack test sent (errors ignored).'); } catch { alert('Slack test failed'); } }}>Test Slack</button>
-          <button onClick={exportOverrides}>Export Overrides</button>
-          <button onClick={importOverrides}>Import Overrides</button>
+          <button onClick={async () => { try { if (slackHook) await fetch(slackHook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'HLS_Dash demo: Slack test ping' }) }); toast.push('Slack test sent'); } catch { toast.push('Slack test failed'); } }}>Test Slack</button>
+          <button onClick={() => { exportOverrides(); toast.push('Overrides exported'); }}>Export Overrides</button>
+          <button onClick={() => { importOverrides(); }}>Import Overrides</button>
           <button onClick={async () => {
             const payload = { ts: Date.now(), demo: true };
             const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -330,7 +332,7 @@ const App: React.FC = () => {
             try { if (jiraUrl) await fetch(jiraUrl, { method: 'POST', headers, body: JSON.stringify({ ...payload, kind: 'jira.ping' }) }); } catch { /* ignore */ }
             try { if (ticketApi) await fetch(ticketApi, { method: 'POST', headers, body: JSON.stringify({ ...payload, kind: 'ticket.ping' }) }); } catch { /* ignore */ }
             try { if (storeEndpoint) await fetch(storeEndpoint, { method: 'POST', headers, body: JSON.stringify({ ...payload, kind: 'store.ping' }) }); } catch { /* ignore */ }
-            alert('Demo test requests sent (errors ignored).');
+            toast.push('Demo test requests sent');
           }}>Test Endpoints (Demo)</button>
         </div>
       </div>
@@ -358,8 +360,8 @@ const App: React.FC = () => {
       const u = new URL(window.location.href);
       u.searchParams.set('streams', b64);
       navigator.clipboard?.writeText(u.toString());
-      alert('Shareable link copied to clipboard');
-    } catch { alert('Failed to generate link'); }
+      try { (window as any).__toast?.push?.('Share link copied'); } catch { /* ignore */ }
+    } catch { try { (window as any).__toast?.push?.('Failed to generate link'); } catch { /* ignore */ } }
   };
 
   return (
