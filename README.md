@@ -1,6 +1,6 @@
 # HLS_Dash
 
-A React + TypeScript dashboard for HLS playback (hls.js) with NOC-friendly controls, validator/"Technical Issues" slate, metrics publishing, and optional CloudWatch integration.
+A React dashboard (now Babel‑compiled JS/JSX) for HLS playback (hls.js) with NOC-friendly controls, validator/"Technical Issues" slate, metrics publishing, and optional CloudWatch integration.
 
 ## New capabilities (this iteration)
 
@@ -159,6 +159,11 @@ npx serve dist
 ## Additional notes
 - Bundle size warnings are expected for the POC. Code-splitting can be added later.
  - Deprecated inflight path removed via npm overrides; modern glob/rimraf pinned.
+
+### TypeScript → JavaScript migration
+
+- Entry points moved to `src/index.jsx` and `src/embed.js` and compiled via Babel (no ts-loader).
+- Remaining source files may still have `.ts/.tsx` extensions; Babel handles them using `@babel/preset-typescript` (types are erased at build time). Future iterations can rename files to `.js/.jsx` incrementally without changing functionality.
 
 ## Plug-and-play embed (partners)
 
