@@ -44,5 +44,7 @@
     "failoverAfterSec": 30,
     "corsProxy": "",
     "preflightHead": false
-  }
+  },
+  "brand": { "name": "HLS Dash", "logoUrl": "" },
+  "features": { "adsDefault": true, "showAudioMeter": true }
 }

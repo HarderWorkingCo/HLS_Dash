@@ -3,6 +3,10 @@ const HtmlWebpackPlugin = require("html-webpack-plugin");
 const CopyWebpackPlugin = require("copy-webpack-plugin");
 let BundleAnalyzerPlugin;
 try { BundleAnalyzerPlugin = require('webpack-bundle-analyzer').BundleAnalyzerPlugin; } catch { /* optional */ }
+const { execSync } = require('child_process');
+const webpack = require('webpack');
+let GIT_SHA = 'dev';
+try { GIT_SHA = execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* ignore */ }
 
 module.exports = {
   mode: process.env.NODE_ENV === "production" ? "production" : "development",
@@ -50,6 +54,7 @@ module.exports = {
       template: path.resolve(__dirname, "public/index.html"),
       filename: "index.html",
     }),
+  new webpack.DefinePlugin({ 'window.__BUILD_SHA__': JSON.stringify(GIT_SHA) }),
     new CopyWebpackPlugin({
       patterns: [
         {

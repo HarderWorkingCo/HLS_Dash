@@ -79,7 +79,10 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   // Ad fallback state
   const adVideoRef = useRef<HTMLVideoElement | null>(null);
   const adHlsRef = useRef<Hls | null>(null);
-  const [adsEnabled, setAdsEnabled] = useState<boolean>(true);
+  const [adsEnabled, setAdsEnabled] = useState<boolean>(() => {
+    const v = getMetricsConfig()?.features?.adsDefault;
+    return typeof v === 'boolean' ? v : true;
+  });
   const [ads, setAds] = useState<AdItem[]>([]);
   const adIndexRef = useRef<number>(0);
   const [mode, setMode] = useState<'live' | 'slate' | 'ad'>('live');
@@ -877,9 +880,11 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
           )}
         </div>
         {/* Audio RMS mini-meter */}
-        <div style={{ position: 'absolute', left: 8, top: 8, width: 120, height: 8, background: 'rgba(255,255,255,0.2)', borderRadius: 4, overflow: 'hidden' }}>
-          <div style={{ width: `${Math.min(100, Math.round(audioRms * 200))}%`, height: '100%', background: '#4db3ff' }} />
-        </div>
+        {getMetricsConfig()?.features?.showAudioMeter !== false && (
+          <div style={{ position: 'absolute', left: 8, top: 8, width: 120, height: 8, background: 'rgba(255,255,255,0.2)', borderRadius: 4, overflow: 'hidden' }}>
+            <div style={{ width: `${Math.min(100, Math.round(audioRms * 200))}%`, height: '100%', background: '#4db3ff' }} />
+          </div>
+        )}
         {/* Stats overlay */}
         {showStats && (
           <div style={{ position: 'absolute', left: 8, bottom: 8, background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: 11, padding: '4px 6px', borderRadius: 4 }}>

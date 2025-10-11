@@ -7,11 +7,13 @@ const Pill: React.FC<React.PropsWithChildren<{ color?: string; title?: string }>
 
 const Header: React.FC = () => {
   const [status, setStatus] = useState(getMetricsStatus());
-  const [tenant, setTenant] = useState<string | undefined>(getMetricsConfig()?.tenant);
-  const [ns, setNs] = useState<string | undefined>(getMetricsConfig()?.namespace);
+  const cfg0 = getMetricsConfig();
+  const [tenant, setTenant] = useState<string | undefined>(cfg0?.tenant);
+  const [ns, setNs] = useState<string | undefined>(cfg0?.namespace);
+  const [brand, setBrand] = useState<{ name?: string; logoUrl?: string } | undefined>(cfg0?.brand);
   useEffect(() => {
     const id = setInterval(() => setStatus(getMetricsStatus()), 3000);
-    const onCfg = () => { const c = getMetricsConfig(); setTenant(c?.tenant); setNs(c?.namespace); };
+  const onCfg = () => { const c = getMetricsConfig(); setTenant(c?.tenant); setNs(c?.namespace); setBrand(c?.brand); };
     window.addEventListener('hls_dash_config_updated', onCfg as any);
     return () => { clearInterval(id); window.removeEventListener('hls_dash_config_updated', onCfg as any); };
   }, []);
@@ -19,7 +21,8 @@ const Header: React.FC = () => {
   return (
     <div className="statusbar" style={{ justifyContent: 'space-between' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <strong style={{ letterSpacing: 0.2 }}>HLS Dash</strong>
+        {brand?.logoUrl && <img src={brand.logoUrl} alt="logo" style={{ height: 18, borderRadius: 4 }} />}
+        <strong style={{ letterSpacing: 0.2 }}>{brand?.name || 'HLS Dash'}</strong>
         <Pill title="version">v{String(version).slice(0, 7)}</Pill>
         {tenant && <Pill title="tenant">tenant:{tenant}</Pill>}
         {ns && <Pill title="namespace">ns:{ns}</Pill>}

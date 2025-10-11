@@ -61,6 +61,8 @@ export type MetricsConfig = {
     corsProxy?: string; // optional proxy prefix for tests
     preflightHead?: boolean; // HEAD before using a URL
   };
+  brand?: { name?: string; logoUrl?: string };
+  features?: { adsDefault?: boolean; showAudioMeter?: boolean };
 };
 
 type Envelope = {
