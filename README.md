@@ -134,3 +134,31 @@ npx serve dist
 ## Additional notes
 - Bundle size warnings are expected for the POC. Code-splitting can be added later.
  - Deprecated inflight path removed via npm overrides; modern glob/rimraf pinned.
+
+## Plug-and-play embed (partners)
+
+Add a script tag referencing the widget bundle and mount the dashboard into any DOM element:
+
+```html
+<div id="hlsdash"></div>
+<script src="/widget.js"></script>
+<script>
+  const app = HlsDash.mount({
+    target: '#hlsdash',
+    streams: [
+      'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
+      'https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8'
+    ],
+    configOverride: {
+      controlPlaneWebhookUrl: 'https://example.com/control',
+      jira: { apiUrl: 'https://example.com/jira', threshold: 'critical' }
+    }
+  });
+  // Subscribe to events (program.output, errors, etc.)
+  const off = app.on('hls_dash_event', (e) => {
+    console.log('event', e.detail);
+  });
+  // Later: app.setStreams([...]); app.unmount(); off();
+  
+</script>
+```

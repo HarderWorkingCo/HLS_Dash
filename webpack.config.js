@@ -4,10 +4,13 @@ const CopyWebpackPlugin = require("copy-webpack-plugin");
 
 module.exports = {
   mode: process.env.NODE_ENV === "production" ? "production" : "development",
-  entry: "./src/index.tsx",
+  entry: {
+    main: "./src/index.tsx",
+    widget: "./src/embed.ts",
+  },
   output: {
     path: path.resolve(__dirname, "dist"),
-    filename: "bundle.js",
+    filename: ({ chunk }) => (chunk && chunk.name === 'widget' ? 'widget.js' : 'bundle.js'),
     clean: true,
   },
   module: {

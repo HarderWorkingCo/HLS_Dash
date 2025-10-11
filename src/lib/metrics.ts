@@ -13,7 +13,7 @@ export type StreamStatus = {
   qualityLevel: 'red' | 'orange' | 'green';
 };
 
-type MetricsConfig = {
+export type MetricsConfig = {
   enabled: boolean;
   apiUrl?: string;
   apiKey?: string;
@@ -157,6 +157,9 @@ export async function publishEvent(type: string, data?: any): Promise<void> {
   await ensureConfig();
   if (!cfg?.enabled) return;
   evQueue.push({ ts: Date.now(), type, data });
+  try {
+    window.dispatchEvent(new CustomEvent('hls_dash_event', { detail: { ts: Date.now(), type, data } }));
+  } catch { /* no-op */ }
 }
 
 export function getMetricsStatus() {
