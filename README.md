@@ -1,3 +1,51 @@
+# HLS_Dash (Local Demo)
+
+Quick commands to run locally or via Docker.
+
+## Local (recommended for quick demo)
+
+```bash
+cd /Users/jw/dev/atlasit-workspace/JW-Site/_scratch/HLS_Dash
+npm install
+npm start
+```
+
+- App: http://localhost:3000
+- Features: 3 streams, quality selector (Auto/levels), auto-retry, reload, stats overlay, PiP, playback rate, screenshots, keyboard shortcuts (Space, m, f, p, [, ], r, s, o).
+
+## Docker: Dev (hot-reload)
+
+```bash
+cd /Users/jw/dev/atlasit-workspace/JW-Site/_scratch/HLS_Dash
+docker compose up -d --build hls_dash_dev
+# open http://localhost:3000
+```
+
+To stop:
+```bash
+docker compose down
+```
+
+## Docker: Production-like static server
+
+```bash
+cd /Users/jw/dev/atlasit-workspace/JW-Site/_scratch/HLS_Dash
+docker compose up -d --build hls_dash_prod
+# open http://localhost:8080
+```
+
+## Notes
+- Dev server is exposed on 0.0.0.0 with allowedHosts=all for container access.
+- .nojekyll and 404.html are included for GitHub Pages compatibility.
+
+## Changelog (Fork additions)
+- NOC-grade controls: auto-remediation (recover/startLoad/failover), manual Remediate menu, jump-to-live.
+- Backup sources: per-stream comma-separated backup URLs with failover rotation.
+- AWS MediaPackage hint: tag streams; UI shows `AWS MP` in diagnostics.
+- Diagnostics: stats overlay, Copy diag, PiP, screenshots, playback rate.
+- Quality scoring: green/orange/red border and pill, based on buffer/bitrate/drops/errors/live latency and audio RMS/silence.
+- Audio meter: lightweight RMS bar from captureStream when available.
+- Docker: dev hot-reload and prod-like static server.
 # HLS_Dash
 
 A simple React + TypeScript dashboard demonstrating HLS playback via hls.js with quality selection, recovery, and diagnostics.

@@ -1,0 +1,19 @@
+# Dev container for HLS_Dash
+FROM node:20-alpine
+
+WORKDIR /app
+
+# Speed up installs by copying only manifest first
+COPY package.json package-lock.json* .npmrc* ./
+RUN npm ci || npm install
+
+# Copy source
+COPY . .
+
+# Expose dev server port
+EXPOSE 3000
+
+# Vite/webpack dev servers like to use polling under Docker (fs events)
+ENV CHOKIDAR_USEPOLLING=true
+
+CMD ["npm", "start"]

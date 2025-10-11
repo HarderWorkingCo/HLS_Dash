@@ -31,6 +31,8 @@ const usePersistedUrls = (key: string, fallback: string[]) => {
 const App: React.FC = () => {
   const [urls, setUrls] = usePersistedUrls('hls_dash_urls', DEFAULTS);
   const [errors, setErrors] = useState<(string | null)[]>([null, null, null]);
+  const [backups, setBackups] = useState<string[]>(['', '', '']);
+  const [providers, setProviders] = useState<string[]>(['', '', '']);
   const gridTemplate = useMemo(() => ({
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
@@ -51,9 +53,27 @@ const App: React.FC = () => {
     });
   };
 
+  const updateBackups = (i: number, v: string) => {
+    setBackups((prev) => {
+      const next = [...prev];
+      next[i] = v;
+      return next;
+    });
+  };
+
+  const updateProvider = (i: number, v: string) => {
+    setProviders((prev) => {
+      const next = [...prev];
+      next[i] = v;
+      return next;
+    });
+  };
+
   const resetDefaults = () => {
     setUrls([...DEFAULTS]);
-    setErrors([null, null, null]);
+  setErrors([null, null, null]);
+  setBackups(['', '', '']);
+  setProviders(['', '', '']);
   };
 
   const samples = [
@@ -70,7 +90,7 @@ const App: React.FC = () => {
 
       <div style={{ display: 'flex', gap: 12, margin: '12px 0', flexWrap: 'wrap', alignItems: 'flex-end' }}>
         {urls.map((u, i) => (
-          <div key={`input-${u}`} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 320 }}>
+          <div key={`input-${u}-${i}`} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 320 }}>
             <label style={{ fontSize: 12, color: '#666' }}>Stream {i + 1} URL</label>
             <input
               value={u}
@@ -79,11 +99,24 @@ const App: React.FC = () => {
               placeholder="https://.../index.m3u8"
               style={{ padding: '8px 10px', width: '100%' }}
             />
+            <label style={{ fontSize: 12, color: '#666' }}>Backups (comma-separated)</label>
+            <input
+              value={backups[i]}
+              onChange={(e) => updateBackups(i, e.target.value)}
+              placeholder="https://primary/manifest.m3u8, https://secondary/manifest.m3u8"
+              style={{ padding: '8px 10px', width: '100%' }}
+            />
             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               <label htmlFor={`sample-${i}`} style={{ fontSize: 12, color: '#666' }}>Sample:</label>
               <select id={`sample-${i}`} value="" onChange={(e) => { const v = e.target.value; if (v) updateUrl(i, v); }}>
                 <option value="">Select…</option>
                 {samples.map((s) => (<option key={s} value={s}>{s.replace('https://', '')}</option>))}
+              </select>
+              <label htmlFor={`provider-${i}`} style={{ fontSize: 12, color: '#666' }}>Provider:</label>
+              <select id={`provider-${i}`} value={providers[i]} onChange={(e) => updateProvider(i, e.target.value)}>
+                <option value="">(none)</option>
+                <option value="aws-mediapackage">AWS MediaPackage</option>
+                <option value="other">Other</option>
               </select>
             </div>
             {errors[i] && (
@@ -96,8 +129,8 @@ const App: React.FC = () => {
 
       <div style={gridTemplate}>
         {urls.map((u, i) => (
-          <div key={`card-${u}`} style={{ background: '#111', borderRadius: 8, padding: 8 }}>
-            <HlsPlayer url={u} onError={(err) => setErrors((prev) => {
+          <div key={`card-${i}`} style={{ background: '#111', borderRadius: 8, padding: 8 }}>
+            <HlsPlayer url={u} backups={backups[i]} provider={providers[i]} onError={(err) => setErrors((prev) => {
               const next = [...prev];
               if (err === null) {
                 next[i] = null;
