@@ -43,6 +43,10 @@ html, body, #root { height: 100%; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica Neue, Arial, "Apple Color Emoji", "Segoe UI Emoji"; }
 a { color: var(--accent); text-decoration: none; }
 
+/* Container */
+.container { width: 100%; max-width: 1280px; margin: 0 auto; padding: 0 16px; }
+@media (min-width: 1440px) { .container { max-width: 1400px; } }
+
 /* Buttons */
 button {
   appearance: none; border: 1px solid var(--border); background: linear-gradient(180deg, var(--btn-bg), var(--btn-bg2));
@@ -66,7 +70,7 @@ label { color: var(--muted); }
 .pill { background: var(--pill); padding: 2px 8px; border-radius: 6px; color: #cfd3da; font-size: 12px; }
 
 /* Grid */
-.grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items:start; }
+.grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items:start; }
 
 /* Page layout sections */
 .layout { display: grid; grid-template-areas:
@@ -80,5 +84,10 @@ label { color: var(--muted); }
 .section-profiles { grid-area: profiles; }
 .section-players { grid-area: players; }
 
-.inputs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+.inputs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; align-items: start; }
 .toolbar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+
+/* Form layout helpers */
+.field { display:flex; flex-direction:column; gap:6px; min-width: 340px; }
+.row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.spaced { margin: 12px 0; }

@@ -316,8 +316,8 @@ const App = () => {
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button onClick={async () => { const title = notifyTitle.trim() || 'HLS_Dash Notification'; const body = (notifyBody || '').trim(); const text = body ? `${title}\n\n${body}` : title; let ok = false; try { if (slackHook) { await fetch(slackHook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }); ok = true; } } catch {} try { if (teamsHook) { await fetch(teamsHook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }); ok = true; } } catch {} alert(ok ? 'Notification sent' : 'No webhook configured'); }}>Send Notification</button>
-+            <button onClick={async () => { try { if (slackHook) await fetch(slackHook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'HLS_Dash demo: Slack test ping' }) }); alert('Slack test sent'); } catch { alert('Slack test failed'); } }}>Test Slack</button>
-+            <button onClick={async () => { try { if (teamsHook) await fetch(teamsHook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'HLS_Dash demo: Teams test ping' }) }); alert('Teams test sent'); } catch { alert('Teams test failed'); } }}>Test Teams</button>
+            <button onClick={async () => { try { if (slackHook) await fetch(slackHook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'HLS_Dash demo: Slack test ping' }) }); alert('Slack test sent'); } catch { alert('Slack test failed'); } }}>Test Slack</button>
+            <button onClick={async () => { try { if (teamsHook) await fetch(teamsHook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'HLS_Dash demo: Teams test ping' }) }); alert('Teams test sent'); } catch { alert('Teams test failed'); } }}>Test Teams</button>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
@@ -366,10 +366,10 @@ const App = () => {
     <div style={{ padding: 0 }}>
       <Header />
       <StatusBar />
-      <FirstRun onPickDemo={(i) => { const s = SAMPLES[i]; if (!s) return; setUrls([s.url, ...urls.slice(1)]); if (s.backups?.length) setBackups([s.backups.join(', '), ...backups.slice(1)]); }} onShowAdmin={() => setShowApiMgr(true)} />
-      <div style={{ padding: 16 }}>
+      <div className="container">
+        <FirstRun onPickDemo={(i) => { const s = SAMPLES[i]; if (!s) return; setUrls([s.url, ...urls.slice(1)]); if (s.backups?.length) setBackups([s.backups.join(', '), ...backups.slice(1)]); }} onShowAdmin={() => setShowApiMgr(true)} />
         <h1 style={{ margin: '8px 0' }}>HLS Dashboard</h1>
-        <p style={{ marginTop: 0, color: '#666' }}>Paste one or more HLS .m3u8 URLs and press Enter; quality can be set per player.</p>
+        <p style={{ marginTop: 0, color: '#666' }}>Paste one or more HLS .m3u8 URLs and press Enter. Each player can set quality independently.</p>
 
         {adminEnabled && showApiMgr && (
           <div className="section-controls">
@@ -377,8 +377,8 @@ const App = () => {
           </div>
         )}
 
-        <div className="panel section-inputs" style={{ display: 'flex', gap: 12, margin: '12px 0', padding: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div className="panel section-inputs spaced" style={{ display: 'flex', gap: 12, padding: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <div className="row" style={{ gap: 10 }}>
             <label style={{ fontSize: 12, color: '#666' }}>Autoplay</label>
             <input type="checkbox" checked={autoplay} onChange={(e) => setAutoplay(e.target.checked)} />
             <label style={{ fontSize: 12, color: '#666' }}>Muted</label>
@@ -393,7 +393,7 @@ const App = () => {
             <input type="checkbox" checked={filterSamplesByProvider} onChange={(e) => { const on = e.target.checked; setFilterSamplesByProvider(on); try { localStorage.setItem('hls_dash_filter_by_provider', on ? '1' : '0'); } catch {} }} />
           </div>
           {urls.map((u, i) => (
-            <div key={`input-${u}-${i}`} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 320 }}>
+            <div key={`input-${u}-${i}`} className="field">
               <label style={{ fontSize: 12, color: '#666' }}>Stream {i + 1} URL</label>
               <input
                 value={u}
@@ -409,7 +409,7 @@ const App = () => {
                 placeholder="https://primary/manifest.m3u8, https://secondary/manifest.m3u8"
                 style={{ padding: '8px 10px', width: '100%' }}
               />
-              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <div className="row" style={{ gap: 6 }}>
                 <label htmlFor={`sample-${i}`} style={{ fontSize: 12, color: '#666' }}>Sample:</label>
                 <select id={`sample-${i}`} value="" onChange={(e) => { const v = e.target.value; if (v) onPickSample(i, v); }}>
                   <option value="">Select…</option>
@@ -435,14 +435,14 @@ const App = () => {
               </div>
             </div>
           ))}
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div className="row" style={{ gap: 8 }}>
             <button onClick={addStream} style={{ height: 32, padding: '0 10px' }}>Add Stream</button>
             <button onClick={resetDefaults} style={{ height: 32, padding: '0 10px' }}>Reset Defaults</button>
           </div>
         </div>
 
         <div className="section-profiles" style={{ ...gridTemplate, gridAutoRows: '1fr' }}>
-          <div className="toolbar" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div className="toolbar row" style={{ gap: 8 }}>
             <input value={profileName} onChange={(e) => setProfileName(e.target.value)} placeholder="Profile name" style={{ padding: '6px 8px' }} />
             <button onClick={saveProfile}>Save Profile</button>
             <select value="" onChange={(e) => { const v = e.target.value; if (v) loadProfile(v); }}>

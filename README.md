@@ -13,7 +13,7 @@ A React dashboard (now Babel‑compiled JS/JSX) for HLS playback (hls.js) with N
 - Serverless backend sample for CloudWatch metrics + dashboard JSON.
 - Admin-only API Manager panel to set Jira endpoint, ingest URL, namespace/tenant, control webhook, Slack, and ads URL at runtime (stored in localStorage; demo-only, no secrets).
  - Admin-only API Manager panel to set Jira endpoint, ingest URL, namespace/tenant, control webhook, Slack and Teams webhooks, and ads URL at runtime (stored in localStorage; demo-only, no secrets). Header includes an Admin toggle button.
-- First-run onboarding card with Start Demo and Open Admin buttons.
+- First-run onboarding card with a Start Demo button. Admin tools are toggled from the header when enabled.
 - Profiles (save/load/delete/export/import) and shareable links.
 - Telemetry export (NDJSON) from Admin for incident attachments.
  - Notification builder in Admin to send quick Slack/Teams messages.
@@ -34,7 +34,7 @@ npm start
 ```
 
 - App: <http://localhost:3000>
-- Enable admin tools via `?admin=1` in the URL to access API Manager.
+- Enable admin tools via `?admin=1` in the URL, then use the Admin button in the header to open the API Manager.
 - Features: multi-stream grid, quality selector (Auto/levels), auto-retry, reload, stats overlay, PiP, playback rate, screenshots, global toasts, keyboard shortcuts (Space, m, f, p, [, ], r, s, o).
 
 ## Docker: Dev (hot-reload)

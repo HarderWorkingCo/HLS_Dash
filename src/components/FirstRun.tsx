@@ -16,11 +16,10 @@ const FirstRun: React.FC<{ onPickDemo: (i: number) => void; onShowAdmin: () => v
         <button onClick={() => setOpen(false)}>Dismiss</button>
       </div>
       <div style={{ color: '#a3a7ad', fontSize: 13, marginTop: 6 }}>
-        Paste an HLS .m3u8 URL below or start with a demo stream. Open Admin to configure metrics, Slack, and Jira.
+        Paste an HLS .m3u8 URL below or start with a demo stream. Admin tools are available from the header when enabled.
       </div>
       <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
         <button onClick={() => { onPickDemo(0); setOpen(false); }}>Start Demo</button>
-        <button onClick={onShowAdmin}>Open Admin</button>
       </div>
     </div>
   );
