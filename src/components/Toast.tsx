@@ -13,6 +13,7 @@ export const ToastProvider: React.FC<React.PropsWithChildren<{}>> = ({ children 
       setTimeout(() => setItems((prev) => prev.filter((t) => t.id !== id)), 2200);
     }
   }), []);
+  try { (window as any).__toast = api; } catch { /* ignore */ }
   return (
     <Ctx.Provider value={api}>
       {children}
