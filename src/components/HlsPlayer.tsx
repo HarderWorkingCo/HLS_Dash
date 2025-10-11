@@ -51,6 +51,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [audioTracks, setAudioTracks] = useState<Array<{ id: number; name: string }>>([]);
   const [subtitleTracks, setSubtitleTracks] = useState<Array<{ id: number; name: string }>>([]);
+  const [ready, setReady] = useState<boolean>(false);
   const [audioTrackId, setAudioTrackId] = useState<number>(-1);
   const [subtitleTrackId, setSubtitleTrackId] = useState<number>(-1);
   const backupsList = useMemo(() => backups.split(',').map(s => s.trim()).filter(Boolean), [backups]);
@@ -109,6 +110,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
         if (autoPlay) video.play().catch(() => {});
   // Clear any prior error on successful parse
   onError?.(null);
+        setReady(true);
         try {
           // Populate track lists
           const a: Array<{ id: number; name: string }> = [];
@@ -205,10 +207,11 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
     }
 
     return () => {
-      if (hlsRef.current) {
+  if (hlsRef.current) {
   try { hlsRef.current.destroy(); } catch (e) { console.error('[HLS destroy]', e); onError?.(e); }
         hlsRef.current = null;
       }
+  setReady(false);
       if (retryTimerRef.current) {
         clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
@@ -886,20 +889,20 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
             Ads
             <input type="checkbox" checked={adsEnabled} onChange={(e) => { const on = e.target.checked; setAdsEnabled(on); if (!on) { stopAdsAndReturnLive(); } }} />
           </label>
-          <button onClick={reloadSource} style={{ padding: '4px 8px' }}>Reload</button>
+      <button onClick={reloadSource} style={{ padding: '4px 8px' }}>Reload</button>
           <button onClick={goLive} style={{ padding: '4px 8px' }}>Go Live</button>
           {levels.length > 0 && (
             <>
               <label htmlFor={qualityId} style={{ fontSize: 12, color: '#666' }}>Quality:</label>
-              <select id={qualityId} value={currentLevel} onChange={(e) => setCurrentLevel(parseInt(e.target.value, 10))} style={{ padding: '4px 8px' }}>
+        <select id={qualityId} value={currentLevel} onChange={(e) => setCurrentLevel(parseInt(e.target.value, 10))} style={{ padding: '4px 8px' }} disabled={!ready || mode==='ad'}>
                 <option value={-1}>Auto</option>
                 {levels.map((lvl, i) => {
                   const key = `${lvl.bitrate}-${lvl.height ?? 'h0'}-${lvl.name ?? 'n'}`;
                   return (<option key={key} value={i}>{fmtLevelLabel(lvl, i)}</option>);
                 })}
               </select>
-              <button onClick={setAutoQuality} style={{ padding: '4px 8px' }}>Auto</button>
-              <button onClick={forceLowestQuality} style={{ padding: '4px 8px' }}>Lowest</button>
+        <button onClick={setAutoQuality} style={{ padding: '4px 8px' }} disabled={!ready || mode==='ad'}>Auto</button>
+        <button onClick={forceLowestQuality} style={{ padding: '4px 8px' }} disabled={!ready || mode==='ad'}>Lowest</button>
             </>
           )}
           <button onClick={() => setShowAdvanced((s) => !s)} style={{ marginLeft: 'auto', padding: '4px 8px' }}>{showAdvanced ? 'Less' : 'More'}</button>
@@ -936,8 +939,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
                 </select>
               </>
             )}
-            <label style={{ fontSize: 12, color: '#666' }}>Remediate</label>
-            <select onChange={(e) => {
+            <select aria-label="Remediate" title="Remediate" disabled={!ready} onChange={(e) => {
           const v = e.target.value; e.currentTarget.value = '';
           const hls = hlsRef.current;
           switch (v) {
@@ -980,7 +982,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
               forceLowestQuality();
               const hls = hlsRef.current; try { hls?.stopLoad(); hls?.startLoad(); } catch { /* ignore */ }
               goLive();
-            }} style={{ padding: '4px 8px' }}>Remediate</button>
+            }} style={{ padding: '4px 8px' }} disabled={!ready}>Remediate</button>
             <button onClick={toggleFullscreen} style={{ padding: '4px 8px' }}>Full</button>
           </div>
         )}

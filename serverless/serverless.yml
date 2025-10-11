@@ -36,4 +36,4 @@ functions:
           path: /control
           method: post
 
-plugins: []
+plugins: [] # updated on 2025-10-11 to trigger CI deploy
