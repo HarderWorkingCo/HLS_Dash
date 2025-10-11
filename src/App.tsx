@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import StatusBar from './components/StatusBar';
+import Header from './components/Header';
 import HlsPlayer from './components/HlsPlayer';
 import { DEFAULTS, SAMPLES } from './lib/samples';
 import { getMetricsConfig, saveMetricsOverride, clearMetricsOverride, reloadMetricsConfig } from './lib/metrics';
@@ -327,9 +328,35 @@ const App: React.FC = () => {
     );
   };
 
+  // Parse share link on load (?streams=base64(json))
+  useEffect(() => {
+    try {
+      const u = new URL(window.location.href);
+      const q = u.searchParams.get('streams');
+      if (q) {
+        const json = JSON.parse(atob(q));
+        if (Array.isArray(json?.urls) && Array.isArray(json?.backups) && Array.isArray(json?.providers)) {
+          setUrls(json.urls); setBackups(json.backups); setProviders(json.providers); setErrors(Array(json.urls.length).fill(null));
+        }
+      }
+    } catch { /* ignore */ }
+  }, []);
+
+  const shareLink = () => {
+    try {
+      const payload = { urls, backups, providers };
+      const b64 = btoa(JSON.stringify(payload));
+      const u = new URL(window.location.href);
+      u.searchParams.set('streams', b64);
+      navigator.clipboard?.writeText(u.toString());
+      alert('Shareable link copied to clipboard');
+    } catch { alert('Failed to generate link'); }
+  };
+
   return (
     <div style={{ padding: 0 }}>
-      <StatusBar />
+  <Header />
+  <StatusBar />
       <div style={{ padding: 16 }}>
   <h1 style={{ margin: '8px 0' }}>HLS Dashboard</h1>
   <p style={{ marginTop: 0, color: '#666' }}>Paste one or more HLS .m3u8 URLs and press Enter; quality can be set per player.</p>
@@ -411,6 +438,7 @@ const App: React.FC = () => {
           <button onClick={() => { if (profileName) deleteProfile(profileName); }}>Delete Profile</button>
           <button onClick={() => exportProfile(profileName || undefined)}>Export</button>
           <button onClick={importProfile}>Import</button>
+          <button onClick={shareLink}>Share Link</button>
         </div>
         {urls.map((u, i) => (
       <div key={`card-${i}`} className="panel" style={{ padding: 8, display: 'flex', flexDirection: 'column', height: '100%' }}>

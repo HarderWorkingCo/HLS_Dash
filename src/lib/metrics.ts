@@ -21,6 +21,7 @@ export type MetricsConfig = {
   tenant?: string;
   adsUrl?: string; // optional override for ads cache JSON
   controlPlaneWebhookUrl?: string; // optional: program.output webhook
+  operatorId?: string; // optional operator id for auditing
   // Ticketing & orchestration endpoints (scaffold/demo-friendly)
   ticketing?: {
     apiUrl?: string;
@@ -45,6 +46,7 @@ export type MetricsConfig = {
   authHeader?: string; // OPTIONAL: mock/boilerplate auth header for demo (do not use for prod)
     threshold?: 'low' | 'medium' | 'high' | 'critical';
   };
+  slack?: { webhookUrl?: string };
   baseline?: {
     enabled?: boolean; // default true
     warmup?: number; // samples to collect before baseline active (default 20)
@@ -66,6 +68,7 @@ type Envelope = {
   userAgent: string;
   tenant?: string;
   namespace?: string;
+  operatorId?: string;
   statuses: StreamStatus[];
   events: Array<{ ts: number; type: string; data?: any }>;
 };
@@ -105,6 +108,7 @@ async function ensureConfig(): Promise<void> {
       const qIngest = u.searchParams.get('ingest');
       const qNs = u.searchParams.get('ns');
       const qTenant = u.searchParams.get('tenant');
+  const qOperator = u.searchParams.get('operator');
   const qControl = u.searchParams.get('control');
       const ls = window.localStorage;
       const lsCfgRaw = ls.getItem('hls_dash_metrics_override');
@@ -115,6 +119,7 @@ async function ensureConfig(): Promise<void> {
       if (qIngest) localCfg.apiUrl = qIngest;
       if (qNs) localCfg.namespace = qNs;
       if (qTenant) localCfg.tenant = qTenant;
+  if (qOperator) localCfg.operatorId = qOperator;
   if (qControl) localCfg.controlPlaneWebhookUrl = qControl;
       cfg = localCfg;
   // Notify listeners
@@ -134,6 +139,7 @@ function flush() {
     userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown',
     tenant: cfg.tenant,
     namespace: cfg.namespace,
+  operatorId: cfg.operatorId,
     statuses: queue.splice(0, queue.length),
     events: evQueue.splice(0, evQueue.length),
   };

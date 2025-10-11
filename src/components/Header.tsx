@@ -1,0 +1,35 @@
+import React, { useEffect, useState } from 'react';
+import { getMetricsStatus, getMetricsConfig } from '../lib/metrics';
+
+const Pill: React.FC<React.PropsWithChildren<{ color?: string; title?: string }>> = ({ color = '#2a2f36', title, children }) => (
+  <span title={title} style={{ background: color, color: '#cfd3da', borderRadius: 999, padding: '4px 10px', fontSize: 12, border: '1px solid var(--border)' }}>{children}</span>
+);
+
+const Header: React.FC = () => {
+  const [status, setStatus] = useState(getMetricsStatus());
+  const [tenant, setTenant] = useState<string | undefined>(getMetricsConfig()?.tenant);
+  const [ns, setNs] = useState<string | undefined>(getMetricsConfig()?.namespace);
+  useEffect(() => {
+    const id = setInterval(() => setStatus(getMetricsStatus()), 3000);
+    const onCfg = () => { const c = getMetricsConfig(); setTenant(c?.tenant); setNs(c?.namespace); };
+    window.addEventListener('hls_dash_config_updated', onCfg as any);
+    return () => { clearInterval(id); window.removeEventListener('hls_dash_config_updated', onCfg as any); };
+  }, []);
+  const version = (window as any).__BUILD_SHA__ || 'dev';
+  return (
+    <div className="statusbar" style={{ justifyContent: 'space-between' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <strong style={{ letterSpacing: 0.2 }}>HLS Dash</strong>
+        <Pill title="version">v{String(version).slice(0, 7)}</Pill>
+        {tenant && <Pill title="tenant">tenant:{tenant}</Pill>}
+        {ns && <Pill title="namespace">ns:{ns}</Pill>}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <Pill title="metrics status" color={status.enabled ? '#123b22' : '#2a2f36'}>{status.enabled ? 'metrics:on' : 'metrics:off'}</Pill>
+        {status.enabled && <span style={{ fontSize: 12, color: '#a9b1ba' }}>q:{status.queuedStatuses}/{status.queuedEvents}</span>}
+      </div>
+    </div>
+  );
+};
+
+export default Header;

@@ -825,6 +825,19 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
     }
   }, [validation, slateText, url, provider, activeSourceIndex]);
 
+  const notifySlack = useCallback(async () => {
+    try {
+      const cfg = getMetricsConfig() as any;
+      const hook: string | undefined = cfg?.slack?.webhookUrl;
+      if (!hook) { alert('Slack webhook not configured in metrics-config.'); return; }
+      const text = `HLS_Dash alert: severity=${validation.severity} url=${url} provider=${provider ?? '-'} issues=${validation.issues.join('; ')}`;
+      await fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+      alert('Slack notified.');
+    } catch {
+      alert('Failed to notify Slack');
+    }
+  }, [validation, url, provider]);
+
   return (
   <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', gap: 8, border: `1px solid var(--border)`, borderRadius: 10, padding: 8, height: '100%', background: 'var(--panel)' }}>
     <div style={{ position: 'relative', aspectRatio: '16 / 9' as any }}>
@@ -887,6 +900,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button onClick={() => { navigator.clipboard?.writeText(slateText); }} title="Copy slate">Copy</button>
                   <button onClick={createJira} title="Create Jira">Create Jira</button>
+                  <button onClick={notifySlack} title="Notify Slack">Slack</button>
                   <button onClick={() => { setShowSlate(false); setSlateSuppressed(true); }} title="Close">Close</button>
                 </div>
               </div>

@@ -28,6 +28,9 @@
     "authHeader": "", 
     "threshold": "critical"
   },
+  "slack": {
+    "webhookUrl": ""
+  },
   "baseline": {
     "enabled": true,
     "warmup": 20,
