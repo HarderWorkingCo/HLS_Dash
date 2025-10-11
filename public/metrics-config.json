@@ -10,5 +10,11 @@
     "apiUrl": "",
     "authHeader": "", 
     "threshold": "critical"
+  },
+  "baseline": {
+    "enabled": true,
+    "warmup": 20,
+    "threshold": 0.35,
+    "brbSeconds": 15
   }
 }

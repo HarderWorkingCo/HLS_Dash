@@ -26,6 +26,12 @@ type MetricsConfig = {
   authHeader?: string; // OPTIONAL: mock/boilerplate auth header for demo (do not use for prod)
     threshold?: 'low' | 'medium' | 'high' | 'critical';
   };
+  baseline?: {
+    enabled?: boolean; // default true
+    warmup?: number; // samples to collect before baseline active (default 20)
+    threshold?: number; // degrade severity threshold 0..1 (default 0.35)
+    brbSeconds?: number; // BRB slate seconds before ads (default 15)
+  };
 };
 
 type Envelope = {

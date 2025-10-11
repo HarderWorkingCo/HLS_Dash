@@ -63,7 +63,7 @@ export function resetBaseline(key: string): void {
   models.delete(key);
 }
 
-export function evaluateAgainstBaseline(key: string, obs: Obs): {
+export function evaluateAgainstBaseline(key: string, obs: Obs, options?: { warmup?: number; threshold?: number }): {
   ready: boolean;
   below: boolean;
   score: number; // 0..1 degrade severity (0 ok, 1 terrible)
@@ -71,7 +71,8 @@ export function evaluateAgainstBaseline(key: string, obs: Obs): {
   details: Record<string, any>;
 } {
   const m = models.get(key);
-  if (!m || m.samples < 20) {
+  const warm = Math.max(1, options?.warmup ?? 20);
+  if (!m || m.samples < warm) {
     return { ready: false, below: false, score: 0, reason: 'baseline_not_ready', details: { samples: m?.samples || 0 } };
   }
   // Ratios relative to baseline. Lower buffer/bitrate and higher latency/drops => worse.
@@ -96,8 +97,8 @@ export function evaluateAgainstBaseline(key: string, obs: Obs): {
     0.1 * components.drops +
     0.1 * components.quality
   );
-  // Below threshold if degrade severity > 0.35 (meaning materially worse than baseline)
-  const below = score > 0.35;
+  const thr = Math.max(0.05, Math.min(0.9, options?.threshold ?? 0.35));
+  const below = score > thr;
   const reason = below ? 'baseline_violation' : 'within_baseline';
   return { ready: true, below, score, reason, details: { rBuf, rBr, rLat, rDrop, rQual, samples: m.samples } };
 }

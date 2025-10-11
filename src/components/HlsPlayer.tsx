@@ -312,14 +312,15 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
       // Health classification for ad fallback
       const unhealthy = (vr.severity === 'high' || vr.severity === 'critical') || (bufferSec <= 0.2);
       // Evaluate against AI baseline when available
-      const baselineEval = evaluateAgainstBaseline(effectiveUrl, {
+  const cfg = getMetricsConfig();
+  const baselineEval = evaluateAgainstBaseline(effectiveUrl, {
         bufferSec: status.bufferSec,
         bitrateKbps: status.bitrateKbps,
         liveLatency: status.liveLatency,
         droppedFrames: status.droppedFrames,
         decodedFrames: status.decodedFrames,
         qualityScore: status.qualityScore,
-      });
+  }, { warmup: cfg?.baseline?.warmup, threshold: cfg?.baseline?.threshold });
       const baselineTriggered = baselineEval.ready && baselineEval.below;
       const healthy = !unhealthy && (quality.level !== 'red');
       setHealthyCount(c => healthy ? Math.min(c + 1, 10) : Math.max(0, c - 1));
@@ -329,8 +330,8 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
       if (adsEnabled) {
         // Enter fallback driven by baseline or strong validator signal
         if ((baselineTriggered || unhealthy) && mode === 'live') {
-          // Show a BRB 15s slate before ads
-          startBrbThenAd();
+          // Show a BRB slate before ads
+          startBrbThenAd(cfg?.baseline?.brbSeconds ?? 15);
         }
         // Exit fallback when stable for a couple cycles
         if (healthy && mode !== 'live' && healthyCount >= 2) {
@@ -441,12 +442,12 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
     slateTimerRef.current = setTimeout(() => { if (mode !== 'live' && adsEnabled) playNextAd(); }, delayMs);
   }, [adsEnabled, mode, playNextAd]);
 
-  const startBrbThenAd = useCallback(() => {
+  const startBrbThenAd = useCallback((seconds: number = 15) => {
     // Display slate for 15 seconds with countdown text before switching to ads
     setMode('slate');
     setShowSlate(true);
     setSlateSuppressed(false);
-    setBrbCountdown(15);
+    setBrbCountdown(seconds);
     if (brbIntervalRef.current) { window.clearInterval(brbIntervalRef.current); brbIntervalRef.current = null; }
     brbIntervalRef.current = window.setInterval(() => {
       setBrbCountdown((c) => {
@@ -459,7 +460,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
       });
     }, 1000) as unknown as number;
     // publish program decision for downstream systems
-    publishEvent('program.output', { mode: 'slate_brb', seconds: 15 });
+    publishEvent('program.output', { mode: 'slate_brb', seconds });
   }, [scheduleSlateToAd]);
 
   const stopAdsAndReturnLive = useCallback(() => {
@@ -814,6 +815,9 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
           </div>
           <div title="Metrics" style={{ background: 'rgba(0,0,0,0.55)', color: '#9fd3ff', fontSize: 10, padding: '2px 6px', borderRadius: 6 }}>
             {metricsUi.enabled ? `q:${metricsUi.queuedStatuses}/${metricsUi.queuedEvents}` : 'metrics: off'}
+          </div>
+          <div title="Program" style={{ background: 'rgba(0,0,0,0.55)', color: '#e5e7eb', fontSize: 10, padding: '2px 6px', borderRadius: 6 }}>
+            mode: {mode}
           </div>
           {mode !== 'live' && adsEnabled && (
             <div title="Ad fallback" style={{ background: 'rgba(0,0,0,0.55)', color: '#ffd27f', fontSize: 10, padding: '2px 6px', borderRadius: 6 }}>ads: {mode}</div>
