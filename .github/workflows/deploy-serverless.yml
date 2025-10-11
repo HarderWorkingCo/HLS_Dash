@@ -1,0 +1,50 @@
+name: Deploy Serverless (ingest + control)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'serverless/**'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ secrets.AWS_REGION || 'us-east-1' }}
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+
+      - name: Install Serverless
+        run: |
+          npm i -g serverless@3
+
+      - name: Install deps
+        working-directory: serverless
+        run: |
+          npm ci
+
+      - name: Deploy
+        working-directory: serverless
+        env:
+          CONTROL_PLANE_WEBHOOK_URL: ${{ secrets.CONTROL_PLANE_WEBHOOK_URL }}
+        run: |
+          serverless deploy --conceal
+
+      - name: Output API URLs
+        working-directory: serverless
+        run: |
+          serverless info --verbose || true

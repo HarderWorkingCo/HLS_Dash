@@ -124,10 +124,13 @@ npx serve dist
 
 ## Deploy (GitHub Pages)
 
-- CI workflow builds on push to `main` and publishes `dist/` to `gh-pages`.
-- Live: <https://jw-flo.github.io/HLS_Dash/>
+- Serverless (ingest + control) can be deployed via the new workflow `.github/workflows/deploy-serverless.yml`.
+  - Required repo secrets:
+    - `AWS_ROLE_TO_ASSUME` (or use access key based credentials instead of OIDC if preferred)
+    - `AWS_REGION` (e.g., `us-east-1`)
+    - Optional: `CONTROL_PLANE_WEBHOOK_URL` to fan-out to an external control plane.
+  - After deploy, grab the HTTP API base URL from the workflow logs or `serverless info` output; set in the app via Admin panel (Ingest URL and Control Webhook).
 
 ## Additional notes
-
 - Bundle size warnings are expected for the POC. Code-splitting can be added later.
  - Deprecated inflight path removed via npm overrides; modern glob/rimraf pinned.
