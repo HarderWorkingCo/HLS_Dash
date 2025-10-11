@@ -1,0 +1,49 @@
+/* Enterprise Dark Theme Tokens */
+:root {
+  --bg: #0b0c0f;
+  --panel: #111316;
+  --panel-2: #0e1013;
+  --text: #e8eaed;
+  --muted: #a3a7ad;
+  --border: #1f2328;
+  --accent: #3b82f6;
+  --accent-2: #22c55e;
+  --warn: #f59e0b;
+  --danger: #ef4444;
+  --pill: #20232a;
+  --shadow: 0 1px 2px rgba(0,0,0,.2), 0 4px 16px rgba(0,0,0,.35);
+  --radius: 10px;
+}
+
+/* Reset + Base */
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica Neue, Arial, "Apple Color Emoji", "Segoe UI Emoji"; }
+a { color: var(--accent); text-decoration: none; }
+
+/* Buttons */
+button {
+  appearance: none; border: 1px solid var(--border); background: linear-gradient(180deg, #171a20, #111316);
+  color: var(--text); padding: 8px 12px; border-radius: 8px; cursor: pointer; box-shadow: var(--shadow);
+}
+button:hover { border-color: #2a2f36; transform: translateY(-0.5px); }
+button:active { transform: translateY(0); }
+button[disabled] { opacity: 0.5; cursor: not-allowed; }
+
+/* Inputs */
+input, select {
+  background: #0f1115; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; outline: none;
+}
+input::placeholder { color: #6b7280; }
+label { color: var(--muted); }
+
+/* Panels */
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.panel-ghost { background: var(--panel-2); border: 1px dashed var(--border); border-radius: var(--radius); }
+
+/* Header */
+.statusbar { position: sticky; top:0; z-index:50; display:flex; align-items:center; gap:8px; background:#0c0c0d; color:#e5e7eb; padding:8px 14px; border-bottom:1px solid #1b1b1c; }
+.pill { background: var(--pill); padding: 2px 8px; border-radius: 6px; color: #cfd3da; font-size: 12px; }
+
+/* Grid */
+.grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items:start; }

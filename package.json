@@ -13,9 +13,11 @@
     "@types/react-dom": "^18.0.0",
     "babel-loader": "^9.x.x",
     "copy-webpack-plugin": "^12.0.2",
+    "css-loader": "^6.11.0",
+    "html-webpack-plugin": "^5.6.0",
+    "style-loader": "^3.3.4",
     "ts-loader": "^9.4.2",
     "typescript": "^4.9.5",
-    "html-webpack-plugin": "^5.6.0",
     "webpack": "^5.x.x",
     "webpack-cli": "^5.x.x",
     "webpack-dev-server": "^4.x.x"

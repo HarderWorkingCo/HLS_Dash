@@ -1,6 +1,8 @@
 const path = require("path");
 const HtmlWebpackPlugin = require("html-webpack-plugin");
 const CopyWebpackPlugin = require("copy-webpack-plugin");
+let BundleAnalyzerPlugin;
+try { BundleAnalyzerPlugin = require('webpack-bundle-analyzer').BundleAnalyzerPlugin; } catch { /* optional */ }
 
 module.exports = {
   mode: process.env.NODE_ENV === "production" ? "production" : "development",
@@ -34,6 +36,10 @@ module.exports = {
           },
         ],
       },
+      {
+        test: /\.css$/,
+        use: ["style-loader", "css-loader"],
+      },
     ],
   },
   resolve: {
@@ -56,7 +62,8 @@ module.exports = {
           to: path.resolve(__dirname, "dist/404.html"),
         },
       ],
-    }),
+  }),
+  ...(BundleAnalyzerPlugin && process.env.ANALYZE === '1' ? [new BundleAnalyzerPlugin({ analyzerMode: 'static', openAnalyzer: false })] : []),
   ],
   devServer: {
     static: {

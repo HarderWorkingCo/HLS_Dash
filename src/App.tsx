@@ -170,6 +170,35 @@ const App: React.FC = () => {
       await reloadMetricsConfig();
       alert('API config saved for this browser (localStorage).');
     };
+  const exportOverrides = () => {
+      try {
+        const raw = localStorage.getItem('hls_dash_metrics_config_override');
+        const blob = new Blob([raw || '{}'], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `hls_dash_config_${Date.now()}.json`; a.click();
+        URL.revokeObjectURL(url);
+      } catch { /* no-op */ }
+    };
+    const importOverrides = async () => {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.accept = 'application/json';
+      inp.onchange = async () => {
+        const file = (inp.files && inp.files[0]) || null;
+        if (!file) return;
+        const text = await file.text();
+        try {
+          const json = JSON.parse(text);
+          localStorage.setItem('hls_dash_metrics_config_override', JSON.stringify(json));
+          await reloadMetricsConfig();
+          alert('Overrides imported. Reloading…');
+          window.location.reload();
+  } catch {
+          alert('Invalid JSON file.');
+        }
+      };
+      inp.click();
+    };
     const clear = () => {
       clearMetricsOverride();
       alert('Local overrides cleared. Reloading config...');
@@ -253,6 +282,8 @@ const App: React.FC = () => {
         <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
           <button onClick={save}>Save</button>
           <button onClick={clear}>Clear Overrides</button>
+          <button onClick={exportOverrides}>Export Overrides</button>
+          <button onClick={importOverrides}>Import Overrides</button>
           <button onClick={async () => {
             const payload = { ts: Date.now(), demo: true };
             const headers: Record<string, string> = { 'Content-Type': 'application/json' };
