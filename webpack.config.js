@@ -1,13 +1,13 @@
-const path = require('path');
-const HtmlWebpackPlugin = require('html-webpack-plugin');
-const CopyWebpackPlugin = require('copy-webpack-plugin');
+const path = require("path");
+const HtmlWebpackPlugin = require("html-webpack-plugin");
+const CopyWebpackPlugin = require("copy-webpack-plugin");
 
 module.exports = {
-  mode: process.env.NODE_ENV === 'production' ? 'production' : 'development',
-  entry: './src/index.tsx',
+  mode: process.env.NODE_ENV === "production" ? "production" : "development",
+  entry: "./src/index.tsx",
   output: {
-    path: path.resolve(__dirname, 'dist'),
-    filename: 'bundle.js',
+    path: path.resolve(__dirname, "dist"),
+    filename: "bundle.js",
     clean: true,
   },
   module: {
@@ -17,44 +17,51 @@ module.exports = {
         exclude: /node_modules/,
         use: [
           {
-            loader: 'babel-loader',
+            loader: "babel-loader",
             options: {
               presets: [
-                '@babel/preset-env',
-                '@babel/preset-react',
-                '@babel/preset-typescript'
-              ]
-            }
+                "@babel/preset-env",
+                "@babel/preset-react",
+                "@babel/preset-typescript",
+              ],
+            },
           },
           {
-            loader: 'ts-loader'
-          }
-        ]
-      }
-    ]
+            loader: "ts-loader",
+          },
+        ],
+      },
+    ],
   },
   resolve: {
-    extensions: ['.tsx', '.ts', '.js']
+    extensions: [".tsx", ".ts", ".js"],
   },
   plugins: [
     new HtmlWebpackPlugin({
-      template: path.resolve(__dirname, 'public/index.html'),
-      filename: 'index.html',
+      template: path.resolve(__dirname, "public/index.html"),
+      filename: "index.html",
     }),
     new CopyWebpackPlugin({
       patterns: [
-  { from: path.resolve(__dirname, 'public'), to: path.resolve(__dirname, 'dist'), filter: (p) => !p.endsWith('index.html') },
-  { from: path.resolve(__dirname, 'public/index.html'), to: path.resolve(__dirname, 'dist/404.html') }
-      ]
-    })
+        {
+          from: path.resolve(__dirname, "public"),
+          to: path.resolve(__dirname, "dist"),
+          filter: (p) => !p.endsWith("index.html"),
+        },
+        {
+          from: path.resolve(__dirname, "public/index.html"),
+          to: path.resolve(__dirname, "dist/404.html"),
+        },
+      ],
+    }),
   ],
   devServer: {
     static: {
-      directory: path.join(__dirname, 'public'),
+      directory: path.join(__dirname, "public"),
     },
-  port: 3000,
-  host: '0.0.0.0',
-  hot: true,
-  allowedHosts: 'all'
-  }
+    port: 3000,
+    host: "0.0.0.0",
+    hot: true,
+    allowedHosts: "all",
+  },
 };

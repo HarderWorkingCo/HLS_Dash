@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Hls, { type Level, type ErrorData } from 'hls.js';
+import { loadAds, type AdItem } from '../lib/ads';
 import { computeQuality } from '../lib/quality';
 import { publishMetrics, publishEvent, getMetricsStatus, getMetricsConfig } from '../lib/metrics';
 import { validateStream, renderSlateText, type ValidationInput, type ValidationResult } from '../lib/validator';
@@ -64,6 +65,16 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   const [metricsUi, setMetricsUi] = useState<{ enabled: boolean; lastPublishTs: number; publishedCount: number; queuedStatuses: number; queuedEvents: number }>({ enabled: false, lastPublishTs: 0, publishedCount: 0, queuedStatuses: 0, queuedEvents: 0 });
   const lastJiraAutoRef = useRef<{ ts: number; severity: string } | null>(null);
   const quality = useMemo(() => computeQuality({ bufferSec, bitrateKbps, droppedFrames, decodedFrames, lastError, liveLatency, audioRms, silentSec }), [bufferSec, bitrateKbps, droppedFrames, decodedFrames, lastError, liveLatency, audioRms, silentSec]);
+
+  // Ad fallback state
+  const adVideoRef = useRef<HTMLVideoElement | null>(null);
+  const adHlsRef = useRef<Hls | null>(null);
+  const [adsEnabled, setAdsEnabled] = useState<boolean>(true);
+  const [ads, setAds] = useState<AdItem[]>([]);
+  const adIndexRef = useRef<number>(0);
+  const [mode, setMode] = useState<'live' | 'slate' | 'ad'>('live');
+  const slateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [healthyCount, setHealthyCount] = useState<number>(0);
 
   // (re)load when URL changes
   useEffect(() => {
@@ -199,6 +210,13 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
     };
   }, [effectiveUrl, autoPlay, reloadNonce]);
 
+  // Load ads once
+  useEffect(() => {
+    let mounted = true;
+    loadAds().then(items => { if (mounted) setAds(items); }).catch(() => setAds([]));
+    return () => { mounted = false; };
+  }, []);
+
   // Health monitor and failover
   useEffect(() => {
     const interval = setInterval(() => {
@@ -257,7 +275,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
         qualityLevel: quality.level,
       } as const;
       publishMetrics(status as any);
-      // Validation
+  // Validation
       const vin: ValidationInput = {
         bufferSec: status.bufferSec,
         bitrateKbps: status.bitrateKbps,
@@ -276,8 +294,23 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
       const vr = validateStream(vin);
       setValidation(vr);
       setSlateText(renderSlateText(vin, vr));
-      // Auto show slate on high/critical
+      // Health classification for ad fallback
+  const unhealthy = (vr.severity === 'high' || vr.severity === 'critical') || (bufferSec <= 0.2);
+      const healthy = !unhealthy && (quality.level !== 'red');
+      setHealthyCount(c => healthy ? Math.min(c + 1, 10) : Math.max(0, c - 1));
+      // Auto-activate slate on high/critical
       if ((vr.severity === 'high' || vr.severity === 'critical') && !showSlate) setShowSlate(true);
+      // Ad fallback loop controller
+      if (adsEnabled) {
+        // Enter fallback
+        if (unhealthy && mode === 'live') {
+          startSlateThenAd();
+        }
+        // Exit fallback when stable for a couple cycles
+        if (healthy && mode !== 'live' && healthyCount >= 2) {
+          stopAdsAndReturnLive();
+        }
+      }
       // Auto JIRA ticket depending on severity
       try {
         const cfg = getMetricsConfig();
@@ -315,6 +348,78 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
     if (!hls) return;
     hls.currentLevel = currentLevel; // -1 auto
   }, [currentLevel]);
+
+  // Ad helpers
+  const destroyAdPlayer = useCallback(() => {
+    try { adHlsRef.current?.destroy(); } catch { /* ignore */ }
+    adHlsRef.current = null;
+    const v = adVideoRef.current; if (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch { /* ignore */ } }
+  }, []);
+
+  const playNextAd = useCallback(async () => {
+    const v = adVideoRef.current; if (!v) return;
+    if (!ads.length) { setMode('slate'); scheduleSlateToAd(); return; }
+    const next = ads[adIndexRef.current % ads.length];
+    adIndexRef.current++;
+    // Load source
+    destroyAdPlayer();
+    setMode('ad');
+    const isHls = /\.m3u8($|\?)/i.test(next.src);
+    try {
+      if (isHls && Hls.isSupported()) {
+        const h = new Hls({ enableWorker: true, lowLatencyMode: false });
+        adHlsRef.current = h;
+        h.attachMedia(v);
+        h.on(Hls.Events.MEDIA_ATTACHED, () => h.loadSource(next.src));
+        h.on(Hls.Events.MANIFEST_PARSED, () => { v.play().catch(() => {}); });
+      } else if (v.canPlayType('application/vnd.apple.mpegurl') && isHls) {
+        v.src = next.src;
+        await v.play().catch(() => {});
+      } else {
+        v.src = next.src;
+        await v.play().catch(() => {});
+      }
+    } catch {
+      // move to next quickly on error
+      scheduleSlateToAd(1000);
+      return;
+    }
+    // Setup end timer if duration provided
+    if (next.duration && Number.isFinite(next.duration)) {
+      setTimeout(() => {
+        if (mode === 'ad') {
+          setMode('slate');
+          scheduleSlateToAd();
+        }
+      }, next.duration * 1000);
+    }
+  }, [ads, destroyAdPlayer]);
+
+  // Cleanup ad resources on unmount
+  useEffect(() => {
+    return () => {
+      try { adHlsRef.current?.destroy(); } catch { /* ignore */ }
+      adHlsRef.current = null;
+    };
+  }, []);
+
+  const scheduleSlateToAd = useCallback((delayMs: number = 3000) => {
+    if (slateTimerRef.current) clearTimeout(slateTimerRef.current);
+    slateTimerRef.current = setTimeout(() => { if (mode !== 'live' && adsEnabled) playNextAd(); }, delayMs);
+  }, [adsEnabled, mode, playNextAd]);
+
+  const startSlateThenAd = useCallback(() => {
+    setMode('slate');
+    scheduleSlateToAd(2000);
+  }, [scheduleSlateToAd]);
+
+  const stopAdsAndReturnLive = useCallback(() => {
+    if (slateTimerRef.current) { clearTimeout(slateTimerRef.current); slateTimerRef.current = null; }
+    destroyAdPlayer();
+    setMode('live');
+    setShowSlate(false);
+    const vid = videoRef.current; if (vid) vid.play().catch(() => {});
+  }, [destroyAdPlayer]);
 
   // Respond to track selections
   useEffect(() => {
@@ -627,8 +732,9 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   }, [validation, slateText, url, provider, activeSourceIndex]);
 
   return (
-  <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', gap: 8, border: `2px solid ${quality.level === 'green' ? '#19b36b' : quality.level === 'orange' ? '#ff9f1a' : '#ff4d4f'}`, borderRadius: 10, padding: 6 }}>
+    <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', gap: 8, border: `2px solid ${quality.level === 'green' ? '#19b36b' : quality.level === 'orange' ? '#ff9f1a' : '#ff4d4f'}`, borderRadius: 10, padding: 6 }}>
       <div style={{ position: 'relative' }}>
+        {/* Live stream video */}
         <video
           ref={videoRef}
           style={{ width: '100%', background: '#000', borderRadius: 8 }}
@@ -639,7 +745,15 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
         >
           <track kind="captions" label="English" srcLang="en" src="data:text/vtt;base64,V0VCVlRUCg==" default />
         </video>
-  {/* Status pill */}
+        {/* Ad video overlay (visible only in ad mode) */}
+        <video
+          ref={adVideoRef}
+          style={{ display: mode === 'ad' ? 'block' : 'none', position: 'absolute', inset: 0, width: '100%', height: '100%', background: '#000', borderRadius: 8 }}
+          muted={false}
+          playsInline
+          controls={false}
+        />
+        {/* Status pill */}
         <div style={{ position: 'absolute', right: 8, top: 8, background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: 11, padding: '2px 8px', borderRadius: 999 }}>
           <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 8, marginRight: 6, background: quality.level === 'green' ? '#19b36b' : quality.level === 'orange' ? '#ff9f1a' : '#ff4d4f' }} />
           {quality.level.toUpperCase()}
@@ -648,22 +762,27 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
         <div title="Metrics status" style={{ position: 'absolute', right: 8, top: 30, background: 'rgba(0,0,0,0.5)', color: '#9fd3ff', fontSize: 10, padding: '2px 6px', borderRadius: 6 }}>
           {metricsUi.enabled ? `pub:${metricsUi.publishedCount} • q:${metricsUi.queuedStatuses}/${metricsUi.queuedEvents} • last:${metricsUi.lastPublishTs ? new Date(metricsUi.lastPublishTs).toLocaleTimeString() : '-'}` : 'metrics off'}
         </div>
+        {/* Ads indicator */}
+        {mode !== 'live' && adsEnabled && (
+          <div title="Ad fallback active" style={{ position: 'absolute', right: 8, top: 48, background: 'rgba(0,0,0,0.5)', color: '#ffd27f', fontSize: 10, padding: '2px 6px', borderRadius: 6 }}>ads {mode}</div>
+        )}
         {/* Audio RMS mini-meter */}
         <div style={{ position: 'absolute', left: 8, top: 8, width: 120, height: 8, background: 'rgba(255,255,255,0.2)', borderRadius: 4, overflow: 'hidden' }}>
           <div style={{ width: `${Math.min(100, Math.round(audioRms * 200))}%`, height: '100%', background: '#4db3ff' }} />
         </div>
-    {showStats && (
+        {/* Stats overlay */}
+        {showStats && (
           <div style={{ position: 'absolute', left: 8, bottom: 8, background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: 11, padding: '4px 6px', borderRadius: 4 }}>
             {statsLabel}
             {lastError && (
               <div style={{ color: '#ff8b8b', marginTop: 4 }}>Err: {lastError}</div>
             )}
-      <div style={{ marginTop: 4 }}>Q: {quality.score} ({quality.level})</div>
+            <div style={{ marginTop: 4 }}>Q: {quality.score} ({quality.level})</div>
             <div>Audio: {Math.round(audioRms * 100)}% {silentSec > 5 ? '• silence' : ''}</div>
           </div>
         )}
-        {/* Technical issues slate overlay */}
-        {showSlate && (
+        {/* Technical issues slate overlay (hidden during ads) */}
+        {showSlate && mode !== 'ad' && (
           <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.72)', color: '#fff', display: 'flex', flexDirection: 'column', padding: 12, gap: 8 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <strong>Technical Issues</strong>
@@ -674,13 +793,22 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
               </div>
             </div>
             <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, lineHeight: 1.3, margin: 0 }}>{slateText}</pre>
+            {adsEnabled && (
+              <div style={{ fontSize: 12, opacity: 0.9, marginTop: 6 }}>Stay tuned — we’ll run sponsored content until the stream recovers.</div>
+            )}
           </div>
         )}
       </div>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+      {/* Toolbar */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, background: '#f5f5f7', borderRadius: 8, padding: 8 }}>
         <button onClick={playPause} style={{ padding: '4px 8px' }}>{isPlaying ? 'Pause' : 'Play'}</button>
         <button onClick={() => setIsMuted((m) => !m)} style={{ padding: '4px 8px' }}>{isMuted ? 'Unmute' : 'Mute'}</button>
+        <label style={{ fontSize: 12, color: '#666' }}>Auto Ad Fallback</label>
+        <input type="checkbox" checked={adsEnabled} onChange={(e) => {
+          const on = e.target.checked; setAdsEnabled(on);
+          if (!on) { stopAdsAndReturnLive(); }
+        }} />
   <label htmlFor={volId} style={{ fontSize: 12, color: '#666' }}>Vol</label>
   <input id={volId} type="range" min={0} max={1} step={0.05} value={volume} onChange={(e) => setVolume(parseFloat(e.target.value))} />
   <button onClick={toggleFullscreen} style={{ padding: '4px 8px' }}>Full</button>
