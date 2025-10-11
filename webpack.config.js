@@ -43,7 +43,8 @@ module.exports = {
     }),
     new CopyWebpackPlugin({
       patterns: [
-        { from: path.resolve(__dirname, 'public'), to: path.resolve(__dirname, 'dist'), filter: (p) => !p.endsWith('index.html') }
+  { from: path.resolve(__dirname, 'public'), to: path.resolve(__dirname, 'dist'), filter: (p) => !p.endsWith('index.html') },
+  { from: path.resolve(__dirname, 'public/index.html'), to: path.resolve(__dirname, 'dist/404.html') }
       ]
     })
   ],
