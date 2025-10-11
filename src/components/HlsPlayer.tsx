@@ -5,6 +5,7 @@ import { computeQuality } from '../lib/quality';
 import { publishMetrics, publishEvent, getMetricsStatus, getMetricsConfig } from '../lib/metrics';
 import { forwardProgramOutput } from '../lib/controlPlane';
 import * as SH from '../lib/sourceHealth';
+import { useToast } from './Toast';
 import { validateStream, renderSlateText, type ValidationInput, type ValidationResult } from '../lib/validator';
 import { updateBaseline, evaluateAgainstBaseline, resetBaseline } from '../lib/aiBaseline';
 
@@ -30,6 +31,7 @@ const fmtLevelLabel = (lvl: Level, idx: number) => {
 };
 
 export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provider, autoPlay = true, muted = true, controls = true, poster, lowLatencyMode = false, liveSyncDuration, startAtLowest = false, onError }) => {
+  const toast = useToast();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -49,6 +51,8 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   const [reloadNonce, setReloadNonce] = useState<number>(0);
   const [showStats, setShowStats] = useState<boolean>(false);
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
+  const [showRemediationLog, setShowRemediationLog] = useState<boolean>(false);
+  const [remediationLog, setRemediationLog] = useState<Array<{ts:number; msg:string}>>([]);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [audioTracks, setAudioTracks] = useState<Array<{ id: number; name: string }>>([]);
   const [subtitleTracks, setSubtitleTracks] = useState<Array<{ id: number; name: string }>>([]);
@@ -90,6 +94,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   const [healthyCount, setHealthyCount] = useState<number>(0);
   const [brbCountdown, setBrbCountdown] = useState<number>(0);
   const brbIntervalRef = useRef<number | null>(null);
+  const baselineUnderSinceRef = useRef<number | null>(null);
 
   // (re)load when URL changes
   useEffect(() => {
@@ -346,7 +351,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
       setSlateText(renderSlateText(vin, vr));
       // Health classification for ad fallback
       const unhealthy = (vr.severity === 'high' || vr.severity === 'critical') || (bufferSec <= 0.2);
-      // Evaluate against AI baseline when available
+  // Evaluate against AI baseline when available
   const cfg = getMetricsConfig();
   const baselineEval = evaluateAgainstBaseline(effectiveUrl, {
         bufferSec: status.bufferSec,
@@ -357,6 +362,47 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
         qualityScore: status.qualityScore,
   }, { warmup: cfg?.baseline?.warmup, threshold: cfg?.baseline?.threshold });
       const baselineTriggered = baselineEval.ready && baselineEval.below;
+      // Escalating auto-remediation based on sustained baseline deviation
+      if (autoRetry && baselineEval.ready) {
+        const under = baselineEval.below;
+        const nowTs = Date.now();
+        if (under) {
+          if (baselineUnderSinceRef.current == null) baselineUnderSinceRef.current = nowTs;
+        } else {
+          baselineUnderSinceRef.current = null;
+        }
+        const since = baselineUnderSinceRef.current ? (nowTs - baselineUnderSinceRef.current) : 0;
+        const hls = hlsRef.current;
+        try {
+          if (under && since > 3000) {
+            // gentle: seek near live and attempt media recover
+            if (v.seekable && v.seekable.length) {
+              const end = v.seekable.end(v.seekable.length - 1);
+              v.currentTime = Math.max(0, end - 2);
+            }
+            hls?.recoverMediaError();
+            setRemediationLog((l)=>[...l.slice(-49), { ts: Date.now(), msg: 'gentle: recover + seek live' }]);
+            publishEvent('autoRemediate.gentle', { since });
+          }
+          if (under && since > 8000) {
+            // moderate: restart loading and cap to lowest level temporarily
+            hls?.stopLoad(); hls?.startLoad();
+            if (levels.length) setCurrentLevel(levels.length - 1);
+            setRemediationLog((l)=>[...l.slice(-49), { ts: Date.now(), msg: 'moderate: restart + cap lowest' }]);
+            publishEvent('autoRemediate.moderate', { since });
+          }
+          if (under && since > 15000) {
+            // aggressive: rotate to next backup source (wrap)
+            if (backupsList.length > 0) {
+              const nextIdx = (activeSourceIndex + 1) % (backupsList.length + 1);
+              setActiveSourceIndex(nextIdx);
+              setReloadNonce((n) => n + 1);
+              setRemediationLog((l)=>[...l.slice(-49), { ts: Date.now(), msg: `aggressive: failover → ${nextIdx}` }]);
+              publishEvent('autoRemediate.aggressive', { toIndex: nextIdx, since });
+            }
+          }
+        } catch { /* ignore remediation errors */ }
+      }
       const healthy = !unhealthy && (quality.level !== 'red');
       setHealthyCount(c => healthy ? Math.min(c + 1, 10) : Math.max(0, c - 1));
   // Auto-activate slate on high/critical unless user suppressed it
@@ -822,9 +868,9 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (cfg?.jira?.authHeader) headers['Authorization'] = cfg.jira.authHeader;
   await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(payload) });
-      alert('Jira ticket requested.');
+      try { toast.push('Jira ticket requested'); } catch { /* ignore */ }
     } catch {
-      alert('Failed to request Jira. Configure backend.');
+      try { toast.push('Jira request failed'); } catch { /* ignore */ }
     }
   }, [validation, slateText, url, provider, activeSourceIndex]);
 
@@ -832,17 +878,41 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
     try {
       const cfg = getMetricsConfig() as any;
       const hook: string | undefined = cfg?.slack?.webhookUrl;
-      if (!hook) { alert('Slack webhook not configured in metrics-config.'); return; }
+      if (!hook) { try { toast.push('Slack webhook not configured'); } catch { /* ignore */ } return; }
       const text = `HLS_Dash alert: severity=${validation.severity} url=${url} provider=${provider ?? '-'} issues=${validation.issues.join('; ')}`;
       await fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
-      alert('Slack notified.');
+      try { toast.push('Slack notified'); } catch { /* ignore */ }
     } catch {
-      alert('Failed to notify Slack');
+      try { toast.push('Slack notify failed'); } catch { /* ignore */ }
     }
   }, [validation, url, provider]);
 
+  // Compute baseline evaluation once per render for UI accents
+  const baselineEvalForUi = useMemo(() => {
+    try {
+      return evaluateAgainstBaseline(effectiveUrl, {
+        bufferSec,
+        bitrateKbps,
+        liveLatency,
+        droppedFrames,
+        decodedFrames,
+        qualityScore: quality.score,
+      }, { warmup: getMetricsConfig()?.baseline?.warmup, threshold: getMetricsConfig()?.baseline?.threshold });
+    } catch { return { ready: false, below: false, score: 0 } as any; }
+  }, [effectiveUrl, bufferSec, bitrateKbps, liveLatency, droppedFrames, decodedFrames, quality.score]);
+
+  const baselineSeverity = (() => {
+    if (!baselineEvalForUi?.ready) return 'gray';
+    if (!baselineEvalForUi.below) return 'green';
+    return (baselineEvalForUi.score || 0) > 0.6 ? 'red' : 'orange';
+  })();
+  const severityColor = baselineSeverity === 'green' ? '#19b36b' : baselineSeverity === 'orange' ? '#ff9f1a' : baselineSeverity === 'red' ? '#ff4d4f' : '#a0a3a8';
+  const borderStyle = `2px solid ${severityColor}`;
+  const trend = baselineEvalForUi?.ready ? (baselineEvalForUi.below ? 'declining' : 'steady') : 'warming';
+  const trendColor = trend === 'declining' ? '#ff6b6b' : trend === 'steady' ? '#9be58f' : '#ffd27f';
+
   return (
-  <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', gap: 8, border: `1px solid var(--border)`, borderRadius: 10, padding: 8, height: '100%', background: 'var(--panel)' }}>
+  <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', gap: 8, border: borderStyle, boxShadow: `0 0 0 2px ${severityColor}22`, borderRadius: 10, padding: 8, height: '100%', background: 'var(--panel)' }}>
     <div style={{ position: 'relative', aspectRatio: '16 / 9' as any }}>
         {/* Live stream video */}
         <video
@@ -863,11 +933,11 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
           playsInline
           controls={false}
         />
-        {/* Status & pills */}
+        {/* Status & badges (no color severity list; tile border reflects quality) */}
         <div style={{ position: 'absolute', right: 8, top: 8, display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
-          <div style={{ background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: 11, padding: '2px 8px', borderRadius: 999 }}>
-            <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 8, marginRight: 6, background: quality.level === 'green' ? '#19b36b' : quality.level === 'orange' ? '#ff9f1a' : '#ff4d4f' }} />
-            {quality.level.toUpperCase()}
+          {/* Baseline trend badge */}
+          <div title="AI Baseline" style={{ background: 'rgba(0,0,0,0.6)', color: trendColor, fontSize: 11, padding: '2px 8px', borderRadius: 999, border: `1px solid ${trendColor}` }}>
+            {trend.toUpperCase()}
           </div>
           <div title="Metrics" style={{ background: 'rgba(0,0,0,0.55)', color: '#9fd3ff', fontSize: 10, padding: '2px 6px', borderRadius: 6 }}>
             {metricsUi.enabled ? `q:${metricsUi.queuedStatuses}/${metricsUi.queuedEvents}` : 'metrics: off'}
@@ -903,7 +973,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', borderBottom: '1px solid #1d1d1e' }}>
                 <strong style={{ fontSize: 14 }}>{brbCountdown > 0 ? 'We’ll be right back' : 'Technical Issues'}</strong>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <button onClick={() => { navigator.clipboard?.writeText(slateText); }} title="Copy slate">Copy</button>
+                  <button onClick={async () => { try { await navigator.clipboard?.writeText(slateText); toast.push('Slate copied'); } catch { toast.push('Copy failed'); } }} title="Copy slate">Copy</button>
                   <button onClick={createJira} title="Create Jira">Create Jira</button>
                   <button onClick={notifySlack} title="Notify Slack">Slack</button>
                   <button onClick={() => { setShowSlate(false); setSlateSuppressed(true); }} title="Close">Close</button>
@@ -953,6 +1023,10 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
             </>
           )}
           <button onClick={() => setShowAdvanced((s) => !s)} style={{ marginLeft: 'auto', padding: '4px 8px' }}>{showAdvanced ? 'Less' : 'More'}</button>
+          <label style={{ fontSize: 12, color: '#666', display:'flex', alignItems:'center', gap:6 }}>
+            Show Remediations
+            <input type="checkbox" checked={showRemediationLog} onChange={(e)=>setShowRemediationLog(e.target.checked)} />
+          </label>
         </div>
         {showAdvanced && (
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
@@ -1047,6 +1121,16 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
         )}
   {/* audio/subtitle selectors moved to advanced */}
       </div>
+      {showRemediationLog && (
+        <div className="panel" style={{ marginTop: 6, padding: 6, maxHeight: 120, overflow: 'auto' }}>
+          <div style={{ fontSize: 12, color: '#888', marginBottom: 4 }}>Auto-remediation log</div>
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+            {remediationLog.map((r,idx)=>(<li key={idx} style={{ fontSize: 12, color: '#cfd3da' }}>
+              <span style={{ color: '#9aa3b2' }}>{new Date(r.ts).toLocaleTimeString()}</span> — {r.msg}
+            </li>))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 };

@@ -15,6 +15,13 @@ export const SAMPLES: Sample[] = [
     provider: 'other',
   },
   {
+    name: 'AWS MP-Compatible Sintel (VOD)',
+    url: 'https://d2zihajmogu5jn.cloudfront.net/sintel/sintel.m3u8',
+    backups: [],
+    provider: 'aws-mediapackage',
+    notes: 'Generic HLS via CloudFront; suitable for MP-style distribution testing.'
+  },
+  {
     name: 'Akamai Sintel (VOD)',
     url: 'https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8',
     backups: ['https://d2zihajmogu5jn.cloudfront.net/sintel/sintel.m3u8'],

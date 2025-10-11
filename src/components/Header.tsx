@@ -34,6 +34,13 @@ const Header: React.FC = () => {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <Pill title="metrics status" color={status.enabled ? '#123b22' : '#2a2f36'}>{status.enabled ? 'metrics:on' : 'metrics:off'}</Pill>
         {status.enabled && <span style={{ fontSize: 12, color: '#a9b1ba' }}>q:{status.queuedStatuses}/{status.queuedEvents}</span>}
+        <button onClick={() => {
+          try {
+            const enabled = localStorage.getItem('hls_dash_admin') === '1';
+            if (!enabled) localStorage.setItem('hls_dash_admin', '1');
+            window.dispatchEvent(new CustomEvent('hls_dash_admin_toggle'));
+          } catch { /* ignore */ }
+        }}>Admin</button>
         <button onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'Light' : 'Dark'}</button>
       </div>
     </div>

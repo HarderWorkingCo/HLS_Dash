@@ -4,11 +4,26 @@ A React + TypeScript dashboard for HLS playback (hls.js) with NOC-friendly contr
 
 ## New capabilities (this iteration)
 
-- Technical Issues validator with a copyable Slate overlay (auto-opens on high/critical).
-- Optional Auto Jira ticket trigger and a "Create Jira" action.
+- Technical Issues validator with a copyable Slate overlay (auto-opens on high/critical) and BRB countdown to ads.
+- Optional Auto Jira ticket trigger and a "Create Jira" action, plus Slack notify.
+- Toast notifications (non-blocking), global error capture, and ErrorBoundary.
+- Theme tokens with light/dark toggle in Header; brand name/logo support.
+ - Theme tokens with light/dark toggle in Header; brand name/logo support. Light theme fully styled via CSS variables.
 - Metrics status indicator (last publish time, published count, queue sizes).
 - Serverless backend sample for CloudWatch metrics + dashboard JSON.
- - Admin-only API Manager panel to set Jira endpoint, ingest URL, namespace/tenant, and ads URL at runtime (stored in localStorage; demo-only, no secrets).
+- Admin-only API Manager panel to set Jira endpoint, ingest URL, namespace/tenant, control webhook, Slack, and ads URL at runtime (stored in localStorage; demo-only, no secrets).
+ - Admin-only API Manager panel to set Jira endpoint, ingest URL, namespace/tenant, control webhook, Slack and Teams webhooks, and ads URL at runtime (stored in localStorage; demo-only, no secrets). Header includes an Admin toggle button.
+- First-run onboarding card with Start Demo and Open Admin buttons.
+- Profiles (save/load/delete/export/import) and shareable links.
+- Telemetry export (NDJSON) from Admin for incident attachments.
+ - Notification builder in Admin to send quick Slack/Teams messages.
+
+### Fresh additions
+
+- Teams builder UI finalized: add a Teams webhook, craft Title/Body, and Send (also supports Slack simultaneously).
+- Provider-filtered samples: enable the toggle in Inputs, pick a provider, and the Sample list narrows accordingly.
+- Player quality presentation: removed cluttered severity chip; the entire player tile highlights GREEN/ORANGE/RED/GRAY based on AI baseline evaluation.
+- Baseline trend badge: WARMING/STEADY/DECLINING indicator in the player header for quick at‑a‑glance health.
 
 ## Local (recommended for quick demo)
 
@@ -19,7 +34,8 @@ npm start
 ```
 
 - App: <http://localhost:3000>
-- Features: 3 streams, quality selector (Auto/levels), auto-retry, reload, stats overlay, PiP, playback rate, screenshots, keyboard shortcuts (Space, m, f, p, [, ], r, s, o).
+- Enable admin tools via `?admin=1` in the URL to access API Manager.
+- Features: multi-stream grid, quality selector (Auto/levels), auto-retry, reload, stats overlay, PiP, playback rate, screenshots, global toasts, keyboard shortcuts (Space, m, f, p, [, ], r, s, o).
 
 ## Docker: Dev (hot-reload)
 
@@ -50,7 +66,10 @@ docker compose up -d --build hls_dash_prod
 
 - Encrypted HLS with AES-128 (EXT-X-KEY METHOD=AES-128) is supported if the key URI is directly accessible from the browser and CORS permits it.
 - SAMPLE-AES and EME-based DRM (Widevine/PlayReady/FairPlay) are not supported by hls.js in this dashboard.
-- Signed URLs (e.g., CloudFront tokenized) are fine as long as the browser can fetch playlists and segments. If they require cookies, ensure your page origin is permitted and cookies are set in that context.
+- Signed URLs (e.g., CloudFront tokenized) are fine as long as the browser can fetch playlists and segments. If they require cookies, ensure:
+  - The page origin is permitted by the CDN/application;
+  - Cookies are sent for the app origin (same-site/third-party settings);
+  - Any Access-Control-Allow-Credentials and Vary headers are correct.
 - CORS checklist for GitHub Pages or any static host:
   - Access-Control-Allow-Origin: https://<your-gh-username>.github.io (or your custom domain)
   - Access-Control-Allow-Methods: GET, HEAD, OPTIONS
@@ -78,9 +97,15 @@ docker compose up -d --build hls_dash_prod
 - Click "Show API Manager" to edit:
   - Metrics Enabled, Ingest URL, Namespace, Tenant
   - Jira API URL and Threshold (optional Authorization header for demo)
+  - Slack webhook URL (for alerts)
+  - Control Webhook (program.output fanout)
   - Ads URL (override ad-cache.json)
 - Changes are saved to your browser localStorage and applied immediately (no rebuild).
 - Note: Do not store real secrets in the browser. The Jira Authorization header is for mock/demo only.
+
+### Telemetry export (NDJSON)
+
+- From Admin, click "Export Telemetry (NDJSON)" to download recent in-memory statuses and events as an .ndjson file suitable for incident attachments.
 
 ## Changelog (Fork additions)
 

@@ -47,6 +47,7 @@ export type MetricsConfig = {
     threshold?: 'low' | 'medium' | 'high' | 'critical';
   };
   slack?: { webhookUrl?: string };
+  teams?: { webhookUrl?: string };
   baseline?: {
     enabled?: boolean; // default true
     warmup?: number; // samples to collect before baseline active (default 20)
@@ -82,6 +83,19 @@ let evQueue: Envelope['events'] = [];
 let loadOnce: Promise<void> | null = null;
 let lastPublishTs: number = 0;
 let publishedCount: number = 0;
+// Recent in-memory telemetry buffers for export/diagnostics (independent of enabled ingest)
+const RECENT_MAX = 2000; // total rows cap per kind
+const recentStatuses: Envelope['statuses'] = [];
+const recentEvents: Envelope['events'] = [];
+
+function pushRecentStatus(s: StreamStatus) {
+  recentStatuses.push(s);
+  if (recentStatuses.length > RECENT_MAX) recentStatuses.splice(0, recentStatuses.length - RECENT_MAX);
+}
+function pushRecentEvent(e: { ts: number; type: string; data?: any }) {
+  recentEvents.push(e);
+  if (recentEvents.length > RECENT_MAX) recentEvents.splice(0, recentEvents.length - RECENT_MAX);
+}
 
 function uuid(): string {
   if ((globalThis as any).crypto?.randomUUID) return (globalThis as any).crypto.randomUUID();
@@ -165,14 +179,19 @@ setInterval(flush, 5000);
 
 export async function publishMetrics(status: StreamStatus): Promise<void> {
   await ensureConfig();
+  // Always record locally for NDJSON export, even when ingest disabled
+  try { pushRecentStatus(status); } catch { /* ignore */ }
   if (!cfg?.enabled) return;
   queue.push(status);
 }
 
 export async function publishEvent(type: string, data?: any): Promise<void> {
   await ensureConfig();
+  const ev = { ts: Date.now(), type, data } as const;
+  // Always record locally
+  try { pushRecentEvent(ev); } catch { /* ignore */ }
   if (!cfg?.enabled) return;
-  evQueue.push({ ts: Date.now(), type, data });
+  evQueue.push(ev);
   try {
     window.dispatchEvent(new CustomEvent('hls_dash_event', { detail: { ts: Date.now(), type, data } }));
   } catch { /* no-op */ }
@@ -229,4 +248,37 @@ export async function reloadMetricsConfig(): Promise<void> {
   // Force re-evaluation from file + URL + localStorage
   loadOnce = null;
   await ensureConfig();
+}
+
+// --- Telemetry export helpers (NDJSON) ---
+
+export function getRecentTelemetry() {
+  return {
+    sessionId,
+    statuses: [...recentStatuses],
+    events: [...recentEvents],
+  };
+}
+
+export function buildTelemetryNdjson(limit?: number): string {
+  const sess = sessionId;
+  const s = limit ? recentStatuses.slice(-Math.max(0, limit)) : recentStatuses;
+  const e = limit ? recentEvents.slice(-Math.max(0, limit)) : recentEvents;
+  const lines: string[] = [];
+  for (const st of s) lines.push(JSON.stringify({ kind: 'status', sessionId: sess, ...st }));
+  for (const ev of e) lines.push(JSON.stringify({ kind: 'event', sessionId: sess, ...ev }));
+  return lines.join('\n');
+}
+
+export function exportTelemetryNdjson(opts?: { limit?: number; filename?: string }) {
+  try {
+    const nd = buildTelemetryNdjson(opts?.limit);
+    const blob = new Blob([nd], { type: 'application/x-ndjson' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = opts?.filename || `telemetry_${Date.now()}.ndjson`; a.click();
+    URL.revokeObjectURL(url);
+  } catch {
+    // ignore export errors
+  }
 }

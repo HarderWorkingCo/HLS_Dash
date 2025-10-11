@@ -4,7 +4,7 @@ import Header from './components/Header';
 import FirstRun from './components/FirstRun';
 import HlsPlayer from './components/HlsPlayer';
 import { DEFAULTS, SAMPLES } from './lib/samples';
-import { getMetricsConfig, saveMetricsOverride, clearMetricsOverride, reloadMetricsConfig } from './lib/metrics';
+import { getMetricsConfig, saveMetricsOverride, clearMetricsOverride, reloadMetricsConfig, exportTelemetryNdjson } from './lib/metrics';
 import { useToast } from './components/Toast';
 
 const usePersistedUrls = (key: string, fallback: string[]) => {
@@ -37,6 +37,9 @@ const App: React.FC = () => {
   const [llMode, setLlMode] = useState<boolean>(false);
   const [liveSync, setLiveSync] = useState<number>(6);
   const [startLowest, setStartLowest] = useState<boolean>(false);
+  const [filterSamplesByProvider, setFilterSamplesByProvider] = useState<boolean>(() => {
+    try { return localStorage.getItem('hls_dash_filter_by_provider') === '1'; } catch { return false; }
+  });
   const [showApiMgr, setShowApiMgr] = useState<boolean>(false);
   const [adminEnabled, setAdminEnabled] = useState<boolean>(false);
 
@@ -53,12 +56,7 @@ const App: React.FC = () => {
       setAdminEnabled(false);
     }
   }, []);
-  const gridTemplate = useMemo(() => ({
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-    gap: 16,
-    alignItems: 'start' as const,
-  }), []);
+  const gridTemplate = useMemo(() => ({ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16, alignItems: 'start' as const }), []);
 
   const updateUrl = (i: number, v: string) => {
     setUrls((prev) => {
@@ -114,7 +112,8 @@ const App: React.FC = () => {
     const sample = SAMPLES.find(s => s.url === url);
     updateUrl(i, url);
     if (sample?.backups?.length) updateBackups(i, sample.backups.join(', '));
-    if (sample?.provider) updateProvider(i, sample.provider);
+  // Preserve existing provider unless not set; do not override user choice silently
+  if (!providers[i] && sample?.provider) updateProvider(i, sample.provider);
   };
 
   // Simple profiles in localStorage
@@ -185,8 +184,11 @@ const App: React.FC = () => {
     const [ticketAuth, setTicketAuth] = useState<string>((cfg as any)?.ticketing?.authHeader || '');
     const [ticketProject, setTicketProject] = useState<string>((cfg as any)?.ticketing?.project || '');
     const [storeType, setStoreType] = useState<string>((cfg as any)?.metricsStore?.type || 'none');
-    const [storeEndpoint, setStoreEndpoint] = useState<string>((cfg as any)?.metricsStore?.endpoint || '');
-  const [slackHook, setSlackHook] = useState<string>((cfg as any)?.slack?.webhookUrl || '');
+      const [storeEndpoint, setStoreEndpoint] = useState<string>((cfg as any)?.metricsStore?.endpoint || '');
+    const [slackHook, setSlackHook] = useState<string>((cfg as any)?.slack?.webhookUrl || '');
+    const [teamsHook, setTeamsHook] = useState<string>((cfg as any)?.teams?.webhookUrl || '');
+    const [notifyTitle, setNotifyTitle] = useState<string>('HLS_Dash Notification');
+    const [notifyBody, setNotifyBody] = useState<string>('Stream alert or update');
 
     const save = async () => {
       saveMetricsOverride({
@@ -200,6 +202,7 @@ const App: React.FC = () => {
         ticketing: { apiUrl: ticketApi || undefined, authHeader: ticketAuth || undefined, project: ticketProject || undefined },
   metricsStore: { type: (storeType as any) || 'none', endpoint: storeEndpoint || undefined },
   slack: { webhookUrl: slackHook || undefined },
+  teams: { webhookUrl: teamsHook || undefined },
       });
   await reloadMetricsConfig();
   toast.push('Overrides saved');
@@ -238,6 +241,15 @@ const App: React.FC = () => {
   clearMetricsOverride();
   toast.push('Overrides cleared; reloading');
       reloadMetricsConfig().then(() => window.location.reload());
+    };
+    const sendNotification = async () => {
+      const title = (notifyTitle || 'HLS_Dash Notification').trim();
+      const body = (notifyBody || '').trim();
+      const text = body ? `${title}\n\n${body}` : title;
+      let ok = false;
+      try { if (slackHook) { await fetch(slackHook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }); ok = true; } } catch { /* ignore */ }
+      try { if (teamsHook) { await fetch(teamsHook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }); ok = true; } } catch { /* ignore */ }
+      toast.push(ok ? 'Notification sent' : 'No webhook configured');
     };
     return (
       <div style={{ border: '1px solid #333', borderRadius: 8, padding: 12, background: '#0b0b0b', marginBottom: 12 }}>
@@ -296,6 +308,10 @@ const App: React.FC = () => {
             <input value={slackHook} onChange={e => setSlackHook(e.target.value)} placeholder="https://hooks.slack.com/services/..." style={{ flex: 1, padding: '6px 8px' }} />
           </label>
           <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span style={{ width: 120, color: '#bbb', fontSize: 12 }}>Teams Webhook</span>
+            <input value={teamsHook} onChange={e => setTeamsHook(e.target.value)} placeholder="https://outlook.office.com/webhook/..." style={{ flex: 1, padding: '6px 8px' }} />
+          </label>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <span style={{ width: 120, color: '#bbb', fontSize: 12 }}>Ads URL</span>
             <input value={adsUrl} onChange={e => setAdsUrl(e.target.value)} placeholder="/ad-cache.json or https://..." style={{ flex: 1, padding: '6px 8px' }} />
           </label>
@@ -318,12 +334,30 @@ const App: React.FC = () => {
             <input value={controlUrl} onChange={e => setControlUrl(e.target.value)} placeholder="https://.../control" style={{ flex: 1, padding: '6px 8px' }} />
           </label>
         </div>
+        {/* Notification Builder */}
+        <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed #222', display: 'grid', gap: 8, gridTemplateColumns: '1fr' }}>
+          <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <span style={{ width: 120, color: '#bbb', fontSize: 12 }}>Notify Title</span>
+              <input value={notifyTitle} onChange={e => setNotifyTitle(e.target.value)} placeholder="Title" style={{ flex: 1, padding: '6px 8px' }} />
+            </label>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <span style={{ width: 120, color: '#bbb', fontSize: 12 }}>Notify Body</span>
+              <input value={notifyBody} onChange={e => setNotifyBody(e.target.value)} placeholder="Message body" style={{ flex: 1, padding: '6px 8px' }} />
+            </label>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button onClick={sendNotification}>Send Notification</button>
+            <button onClick={async () => { try { if (teamsHook) await fetch(teamsHook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'HLS_Dash demo: Teams test ping' }) }); toast.push('Teams test sent'); } catch { toast.push('Teams test failed'); } }}>Test Teams</button>
+          </div>
+        </div>
         <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
           <button onClick={save}>Save</button>
           <button onClick={clear}>Clear Overrides</button>
           <button onClick={async () => { try { if (slackHook) await fetch(slackHook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'HLS_Dash demo: Slack test ping' }) }); toast.push('Slack test sent'); } catch { toast.push('Slack test failed'); } }}>Test Slack</button>
           <button onClick={() => { exportOverrides(); toast.push('Overrides exported'); }}>Export Overrides</button>
           <button onClick={() => { importOverrides(); }}>Import Overrides</button>
+          <button onClick={() => { exportTelemetryNdjson({ filename: `telemetry_${Date.now()}.ndjson` }); toast.push('Telemetry exported'); }}>Export Telemetry (NDJSON)</button>
           <button onClick={async () => {
             const payload = { ts: Date.now(), demo: true };
             const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -364,6 +398,12 @@ const App: React.FC = () => {
     } catch { try { (window as any).__toast?.push?.('Failed to generate link'); } catch { /* ignore */ } }
   };
 
+  useEffect(() => {
+    const onToggle = () => { setAdminEnabled(true); setShowApiMgr(s => !s); };
+    window.addEventListener('hls_dash_admin_toggle', onToggle as any);
+    return () => window.removeEventListener('hls_dash_admin_toggle', onToggle as any);
+  }, []);
+
   return (
     <div style={{ padding: 0 }}>
   <Header />
@@ -373,16 +413,13 @@ const App: React.FC = () => {
   <h1 style={{ margin: '8px 0' }}>HLS Dashboard</h1>
   <p style={{ marginTop: 0, color: '#666' }}>Paste one or more HLS .m3u8 URLs and press Enter; quality can be set per player.</p>
 
-      {adminEnabled && (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 }}>
-          <button onClick={() => setShowApiMgr((s) => !s)}>{showApiMgr ? 'Hide' : 'Show'} API Manager</button>
-          <span style={{ color: '#888', fontSize: 12 }}>Admin tools enabled (query ?admin=1 or localStorage hls_dash_admin=1)</span>
+      {adminEnabled && showApiMgr && (
+        <div className="section-controls">
+          <AdminApiManager />
         </div>
       )}
 
-      {adminEnabled && showApiMgr && <AdminApiManager />}
-
-  <div className="panel" style={{ display: 'flex', gap: 12, margin: '12px 0', padding: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+  <div className="panel section-inputs" style={{ display: 'flex', gap: 12, margin: '12px 0', padding: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           <label style={{ fontSize: 12, color: '#666' }}>Autoplay</label>
           <input type="checkbox" checked={autoplay} onChange={(e) => setAutoplay(e.target.checked)} />
@@ -394,6 +431,8 @@ const App: React.FC = () => {
           <input type="number" min={2} max={30} value={liveSync} onChange={(e) => setLiveSync(parseInt(e.target.value || '6', 10))} style={{ width: 70 }} />
           <label style={{ fontSize: 12, color: '#666' }}>Start Lowest</label>
           <input type="checkbox" checked={startLowest} onChange={(e) => setStartLowest(e.target.checked)} />
+          <label style={{ fontSize: 12, color: '#666' }}>Filter samples by provider</label>
+          <input type="checkbox" checked={filterSamplesByProvider} onChange={(e) => { const on = e.target.checked; setFilterSamplesByProvider(on); try { localStorage.setItem('hls_dash_filter_by_provider', on ? '1' : '0'); } catch { /* ignore */ } }} />
         </div>
   {urls.map((u, i) => (
           <div key={`input-${u}-${i}`} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 320 }}>
@@ -416,7 +455,12 @@ const App: React.FC = () => {
               <label htmlFor={`sample-${i}`} style={{ fontSize: 12, color: '#666' }}>Sample:</label>
               <select id={`sample-${i}`} value="" onChange={(e) => { const v = e.target.value; if (v) onPickSample(i, v); }}>
                 <option value="">Select…</option>
-                {SAMPLES.map((s) => (<option key={s.url} value={s.url}>{s.name}</option>))}
+                {(function(){
+                  const p = providers[i];
+                  const list = (filterSamplesByProvider && p) ? SAMPLES.filter(s => (s.provider||'') === p) : SAMPLES;
+                  const opts = (list.length ? list : SAMPLES);
+                  return opts.map(s => (<option key={s.url} value={s.url}>{s.name}</option>));
+                })()}
               </select>
               <label htmlFor={`provider-${i}`} style={{ fontSize: 12, color: '#666' }}>Provider:</label>
               <select id={`provider-${i}`} value={providers[i]} onChange={(e) => updateProvider(i, e.target.value)}>
@@ -439,8 +483,8 @@ const App: React.FC = () => {
         </div>
   </div>
 
-  <div style={{ ...gridTemplate, gridAutoRows: '1fr' }}>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+  <div className="section-profiles" style={{ ...gridTemplate, gridAutoRows: '1fr' }}>
+        <div className="toolbar" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <input value={profileName} onChange={(e) => setProfileName(e.target.value)} placeholder="Profile name" style={{ padding: '6px 8px' }} />
           <button onClick={saveProfile}>Save Profile</button>
           <select value="" onChange={(e) => { const v = e.target.value; if (v) loadProfile(v); }}>
