@@ -1,0 +1,32 @@
+service: hls-dash-ingest
+frameworkVersion: '3'
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: us-east-1
+  architecture: x86_64
+  memorySize: 256
+  timeout: 10
+  httpApi:
+    cors:
+      allowedOrigins:
+        - https://jw-flo.github.io
+      allowedMethods:
+        - OPTIONS
+        - POST
+      allowedHeaders:
+        - Content-Type
+        - x-api-key
+        - Origin
+        - Referer
+
+functions:
+  ingest:
+    handler: handler.handler
+    events:
+      - httpApi:
+          path: /ingest
+          method: post
+
+plugins: []

@@ -1,0 +1,62 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: HLS_Dash Metrics Ingest (HTTP API v2 -> Lambda -> CloudWatch PutMetricData)
+
+Parameters:
+  Namespace:
+    Type: String
+    Default: HLS_Dash
+    Description: CloudWatch metrics namespace
+  AllowedOrigins:
+    Type: CommaDelimitedList
+    Default: https://jw-flo.github.io
+    Description: CORS allowed origins (comma-separated)
+
+Globals:
+  Function:
+    Runtime: nodejs20.x
+    MemorySize: 256
+    Timeout: 10
+    Architectures: [x86_64]
+
+Resources:
+  IngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: handler.handler
+      Description: Receives batched telemetry and writes CloudWatch metrics
+      Environment:
+        Variables:
+          METRICS_NAMESPACE: !Ref Namespace
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action: [ 'cloudwatch:PutMetricData' ]
+              Resource: '*'
+      Events:
+        HttpIngest:
+          Type: HttpApi
+          Properties:
+            Path: /ingest
+            Method: POST
+            ApiId: !Ref IngestHttpApi
+
+  IngestHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: !Ref AllowedOrigins
+        AllowMethods: [ 'OPTIONS', 'POST' ]
+        AllowHeaders: [ 'Content-Type', 'x-api-key', 'Origin', 'Referer' ]
+        MaxAge: 600
+        AllowCredentials: false
+
+Outputs:
+  HttpApiBaseUrl:
+    Description: Invoke URL base for the HTTP API
+    Value: !Sub 'https://${IngestHttpApi}.execute-api.${AWS::Region}.amazonaws.com'
+  IngestUrl:
+    Description: POST endpoint for ingest
+    Value: !Sub 'https://${IngestHttpApi}.execute-api.${AWS::Region}.amazonaws.com/ingest'

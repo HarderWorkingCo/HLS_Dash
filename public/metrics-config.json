@@ -4,9 +4,11 @@
   "apiKey": "",
   "namespace": "HLS_Dash",
   "tenant": "demo",
+  "adsUrl": "",
   "jira": {
     "enabled": false,
     "apiUrl": "",
+    "authHeader": "", 
     "threshold": "critical"
   }
 }

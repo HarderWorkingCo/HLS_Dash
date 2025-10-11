@@ -19,9 +19,11 @@ type MetricsConfig = {
   apiKey?: string;
   namespace?: string;
   tenant?: string;
+  adsUrl?: string; // optional override for ads cache JSON
   jira?: {
     enabled?: boolean;
     apiUrl?: string; // separate endpoint to trigger Jira creation
+  authHeader?: string; // OPTIONAL: mock/boilerplate auth header for demo (do not use for prod)
     threshold?: 'low' | 'medium' | 'high' | 'critical';
   };
 };
@@ -80,6 +82,8 @@ async function ensureConfig(): Promise<void> {
       if (qNs) localCfg.namespace = qNs;
       if (qTenant) localCfg.tenant = qTenant;
       cfg = localCfg;
+  // Notify listeners
+  try { window.dispatchEvent(new CustomEvent('hls_dash_config_updated', { detail: cfg })); } catch { void 0; }
     } catch {
       // ignore override errors
     }
@@ -140,4 +144,43 @@ export function getMetricsStatus() {
 
 export function getMetricsConfig(): MetricsConfig | null {
   return cfg;
+}
+
+// --- Admin helpers for runtime override management ---
+
+function mergeDeep(base: MetricsConfig, override: Partial<MetricsConfig>): MetricsConfig {
+  const next: MetricsConfig = { ...base, ...override } as MetricsConfig;
+  if (override.jira) {
+    next.jira = { ...(base.jira || {}), ...override.jira };
+  }
+  return next;
+}
+
+export function saveMetricsOverride(override: Partial<MetricsConfig>): void {
+  try {
+    const ls = window.localStorage;
+    const key = 'hls_dash_metrics_override';
+    const raw = ls.getItem(key);
+    const existing = raw ? (JSON.parse(raw) as Partial<MetricsConfig>) : {};
+    const merged = mergeDeep(existing as MetricsConfig, override);
+    ls.setItem(key, JSON.stringify(merged));
+    // apply immediately to current cfg
+    const base = (cfg || { enabled: false }) as MetricsConfig;
+    cfg = mergeDeep(base, merged);
+  try { window.dispatchEvent(new CustomEvent('hls_dash_config_updated', { detail: cfg })); } catch { void 0; }
+  } catch (e) {
+    console.warn('saveMetricsOverride failed', e);
+  }
+}
+
+export function clearMetricsOverride(): void {
+  try {
+    window.localStorage.removeItem('hls_dash_metrics_override');
+  } catch { void 0; }
+}
+
+export async function reloadMetricsConfig(): Promise<void> {
+  // Force re-evaluation from file + URL + localStorage
+  loadOnce = null;
+  await ensureConfig();
 }

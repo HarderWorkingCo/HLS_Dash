@@ -16,7 +16,16 @@ let cache: AdItem[] | null = null;
 export async function loadAds(): Promise<AdItem[]> {
   if (cache) return cache;
   try {
-    const res = await fetch('ad-cache.json', { cache: 'no-store' });
+    // Allow override via metrics config (admin can set custom adsUrl)
+    let url = 'ad-cache.json';
+    try {
+      const mod = await import('./metrics');
+      const cfg = (mod as any).getMetricsConfig?.();
+      if (cfg?.adsUrl && typeof cfg.adsUrl === 'string' && cfg.adsUrl.trim()) {
+        url = cfg.adsUrl;
+      }
+    } catch { /* ignore */ }
+    const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) throw new Error('failed to load ad-cache');
     const data = (await res.json()) as AdCache;
     cache = (data?.ads || []).filter(a => a && a.src);

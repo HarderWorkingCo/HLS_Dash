@@ -1,0 +1,23 @@
+{
+  "sessionId": "local-test",
+  "userAgent": "curl",
+  "tenant": "demo",
+  "namespace": "HLS_Dash",
+  "statuses": [
+    {
+      "ts": 1733932800000,
+      "url": "https://example/stream.m3u8",
+      "sourceIndex": 0,
+      "provider": "other",
+      "bufferSec": 3.2,
+      "bitrateKbps": 2400,
+      "droppedFrames": 0,
+      "decodedFrames": 120,
+      "liveLatency": 5,
+      "lastError": null,
+      "qualityScore": 85,
+      "qualityLevel": "green"
+    }
+  ],
+  "events": []
+}

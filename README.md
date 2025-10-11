@@ -8,6 +8,7 @@ A React + TypeScript dashboard for HLS playback (hls.js) with NOC-friendly contr
 - Optional Auto Jira ticket trigger and a "Create Jira" action.
 - Metrics status indicator (last publish time, published count, queue sizes).
 - Serverless backend sample for CloudWatch metrics + dashboard JSON.
+ - Admin-only API Manager panel to set Jira endpoint, ingest URL, namespace/tenant, and ads URL at runtime (stored in localStorage; demo-only, no secrets).
 
 ## Local (recommended for quick demo)
 
@@ -70,6 +71,16 @@ docker compose up -d --build hls_dash_prod
    - apiUrl: your API Gateway URL for POST /ingest
    - namespace/tenant: as desired
 3. Reload the dashboard. You should see metrics appear in CloudWatch under the chosen namespace. A sample dashboard JSON is provided in serverless/dashboard.json.
+
+### Admin API Manager (demo)
+
+- Enable admin tools by opening the app with ?admin=1 (for example: http://localhost:3000/?admin=1). You can also set localStorage key hls_dash_admin=1.
+- Click "Show API Manager" to edit:
+  - Metrics Enabled, Ingest URL, Namespace, Tenant
+  - Jira API URL and Threshold (optional Authorization header for demo)
+  - Ads URL (override ad-cache.json)
+- Changes are saved to your browser localStorage and applied immediately (no rebuild).
+- Note: Do not store real secrets in the browser. The Jira Authorization header is for mock/demo only.
 
 ## Changelog (Fork additions)
 

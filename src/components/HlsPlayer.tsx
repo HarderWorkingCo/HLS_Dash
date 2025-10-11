@@ -45,6 +45,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
   const [retryCount, setRetryCount] = useState<number>(0);
   const [reloadNonce, setReloadNonce] = useState<number>(0);
   const [showStats, setShowStats] = useState<boolean>(false);
+  const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [audioTracks, setAudioTracks] = useState<Array<{ id: number; name: string }>>([]);
   const [subtitleTracks, setSubtitleTracks] = useState<Array<{ id: number; name: string }>>([]);
@@ -317,7 +318,7 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
         const cfg = getMetricsConfig();
         const threshold = cfg?.jira?.threshold ?? 'critical';
         const rank = (s: string) => ({ low: 0, medium: 1, high: 2, critical: 3 } as any)[s] ?? 0;
-        if (cfg?.jira?.enabled && cfg.jira.apiUrl && rank(vr.severity) >= rank(threshold)) {
+    if (cfg?.jira?.enabled && cfg.jira.apiUrl && rank(vr.severity) >= rank(threshold)) {
           const last = lastJiraAutoRef.current;
           const now = Date.now();
           // rate-limit: once per 2 minutes per player unless severity increases
@@ -333,7 +334,9 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
               sourceIndex: activeSourceIndex,
               auto: true,
             };
-            fetch(cfg.jira.apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).catch(() => {});
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (cfg.jira.authHeader) headers['Authorization'] = cfg.jira.authHeader;
+      fetch(cfg.jira.apiUrl, { method: 'POST', headers, body: JSON.stringify(payload) }).catch(() => {});
           }
         }
       } catch { /* ignore */ }
@@ -729,8 +732,10 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
         sourceIndex: activeSourceIndex,
       };
       const cfg = getMetricsConfig();
-      const endpoint = cfg?.jira?.apiUrl || '/api/jira';
-      await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  const endpoint = cfg?.jira?.apiUrl || '/api/jira';
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (cfg?.jira?.authHeader) headers['Authorization'] = cfg.jira.authHeader;
+  await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(payload) });
       alert('Jira ticket requested.');
     } catch {
       alert('Failed to request Jira. Configure backend.');
@@ -759,19 +764,19 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
           playsInline
           controls={false}
         />
-        {/* Status pill */}
-        <div style={{ position: 'absolute', right: 8, top: 8, background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: 11, padding: '2px 8px', borderRadius: 999 }}>
-          <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 8, marginRight: 6, background: quality.level === 'green' ? '#19b36b' : quality.level === 'orange' ? '#ff9f1a' : '#ff4d4f' }} />
-          {quality.level.toUpperCase()}
+        {/* Status & pills */}
+        <div style={{ position: 'absolute', right: 8, top: 8, display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
+          <div style={{ background: 'rgba(0,0,0,0.6)', color: '#fff', fontSize: 11, padding: '2px 8px', borderRadius: 999 }}>
+            <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 8, marginRight: 6, background: quality.level === 'green' ? '#19b36b' : quality.level === 'orange' ? '#ff9f1a' : '#ff4d4f' }} />
+            {quality.level.toUpperCase()}
+          </div>
+          <div title="Metrics" style={{ background: 'rgba(0,0,0,0.55)', color: '#9fd3ff', fontSize: 10, padding: '2px 6px', borderRadius: 6 }}>
+            {metricsUi.enabled ? `q:${metricsUi.queuedStatuses}/${metricsUi.queuedEvents}` : 'metrics: off'}
+          </div>
+          {mode !== 'live' && adsEnabled && (
+            <div title="Ad fallback" style={{ background: 'rgba(0,0,0,0.55)', color: '#ffd27f', fontSize: 10, padding: '2px 6px', borderRadius: 6 }}>ads: {mode}</div>
+          )}
         </div>
-        {/* Metrics status */}
-        <div title="Metrics status" style={{ position: 'absolute', right: 8, top: 30, background: 'rgba(0,0,0,0.5)', color: '#9fd3ff', fontSize: 10, padding: '2px 6px', borderRadius: 6 }}>
-          {metricsUi.enabled ? `pub:${metricsUi.publishedCount} • q:${metricsUi.queuedStatuses}/${metricsUi.queuedEvents} • last:${metricsUi.lastPublishTs ? new Date(metricsUi.lastPublishTs).toLocaleTimeString() : '-'}` : 'metrics off'}
-        </div>
-        {/* Ads indicator */}
-        {mode !== 'live' && adsEnabled && (
-          <div title="Ad fallback active" style={{ position: 'absolute', right: 8, top: 48, background: 'rgba(0,0,0,0.5)', color: '#ffd27f', fontSize: 10, padding: '2px 6px', borderRadius: 6 }}>ads {mode}</div>
-        )}
         {/* Audio RMS mini-meter */}
         <div style={{ position: 'absolute', left: 8, top: 8, width: 120, height: 8, background: 'rgba(255,255,255,0.2)', borderRadius: 4, overflow: 'hidden' }}>
           <div style={{ width: `${Math.min(100, Math.round(audioRms * 200))}%`, height: '100%', background: '#4db3ff' }} />
@@ -787,55 +792,73 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
             <div>Audio: {Math.round(audioRms * 100)}% {silentSec > 5 ? '• silence' : ''}</div>
           </div>
         )}
-        {/* Technical issues slate overlay (hidden during ads) */}
+        {/* Technical issues overlay as centered card (hidden during ads) */}
         {showSlate && mode !== 'ad' && (
-          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.72)', color: '#fff', display: 'flex', flexDirection: 'column', padding: 12, gap: 8 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong>Technical Issues</strong>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button onClick={() => { setShowSlate(false); setSlateSuppressed(true); }}>Close</button>
-                <button onClick={() => navigator.clipboard?.writeText(slateText)}>Copy</button>
-                <button onClick={createJira}>Create Jira</button>
+          <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.6)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }}>
+            <div style={{ width: 'min(560px, 92%)', maxHeight: '70%', background: '#0e0f10', border: '1px solid #2a2a2a', borderRadius: 10, boxShadow: '0 10px 30px rgba(0,0,0,0.4)', display: 'flex', flexDirection: 'column' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', borderBottom: '1px solid #1d1d1e' }}>
+                <strong style={{ fontSize: 14 }}>Technical Issues</strong>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button onClick={() => { navigator.clipboard?.writeText(slateText); }} title="Copy slate">Copy</button>
+                  <button onClick={createJira} title="Create Jira">Create Jira</button>
+                  <button onClick={() => { setShowSlate(false); setSlateSuppressed(true); }} title="Close">Close</button>
+                </div>
+              </div>
+              <div style={{ padding: 12, overflow: 'auto' }}>
+                <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, lineHeight: 1.35, margin: 0 }}>{slateText}</pre>
+                {adsEnabled && (
+                  <div style={{ fontSize: 12, opacity: 0.9, marginTop: 8 }}>Stay tuned — we’ll run sponsored content until the stream recovers.</div>
+                )}
               </div>
             </div>
-            <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, lineHeight: 1.3, margin: 0 }}>{slateText}</pre>
-            {adsEnabled && (
-              <div style={{ fontSize: 12, opacity: 0.9, marginTop: 6 }}>Stay tuned — we’ll run sponsored content until the stream recovers.</div>
-            )}
           </div>
         )}
       </div>
 
-      {/* Toolbar */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, background: '#f5f5f7', borderRadius: 8, padding: 8 }}>
-        <button onClick={playPause} style={{ padding: '4px 8px' }}>{isPlaying ? 'Pause' : 'Play'}</button>
-        <button onClick={() => setIsMuted((m) => !m)} style={{ padding: '4px 8px' }}>{isMuted ? 'Unmute' : 'Mute'}</button>
-        <label style={{ fontSize: 12, color: '#666' }}>Auto Ad Fallback</label>
-        <input type="checkbox" checked={adsEnabled} onChange={(e) => {
-          const on = e.target.checked; setAdsEnabled(on);
-          if (!on) { stopAdsAndReturnLive(); }
-        }} />
-  <label htmlFor={volId} style={{ fontSize: 12, color: '#666' }}>Vol</label>
-  <input id={volId} type="range" min={0} max={1} step={0.05} value={volume} onChange={(e) => setVolume(parseFloat(e.target.value))} />
-  <button onClick={toggleFullscreen} style={{ padding: '4px 8px' }}>Full</button>
-  <button onClick={() => setShowStats((s) => !s)} style={{ padding: '4px 8px' }}>{showStats ? 'Hide Stats' : 'Show Stats'}</button>
-        <button onClick={reloadSource} style={{ padding: '4px 8px' }}>Reload</button>
-  <button onClick={goLive} style={{ padding: '4px 8px' }}>Go Live</button>
-  <label htmlFor={retryId} style={{ fontSize: 12, color: '#666' }}>Auto-retry</label>
-  <input id={retryId} type="checkbox" checked={autoRetry} onChange={(e) => setAutoRetry(e.target.checked)} />
-        <button onClick={togglePiP} style={{ padding: '4px 8px' }}>PiP</button>
-        <button onClick={takeScreenshot} style={{ padding: '4px 8px' }}>Screenshot</button>
-        <label style={{ fontSize: 12, color: '#666' }}>Rate</label>
-        <select value={playbackRate} onChange={(e) => setPlaybackRate(parseFloat(e.target.value))}>
-          {[0.5, 0.75, 1, 1.25, 1.5, 2].map((r) => (
-            <option key={r} value={r}>{r}x</option>
-          ))}
-        </select>
-        <button onClick={copyDiagnostics} style={{ padding: '4px 8px' }}>Copy diag</button>
-  <button onClick={() => setShowSlate((s) => !s)} style={{ padding: '4px 8px' }}>{showSlate ? 'Hide Slate' : 'Show Slate'}</button>
-        {/* Manual remediation tools */}
-        <label style={{ fontSize: 12, color: '#666' }}>Remediate</label>
-        <select onChange={(e) => {
+      {/* Toolbar (compact primary row + advanced) */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, background: '#f5f5f7', borderRadius: 8, padding: 8 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+          <button onClick={playPause} style={{ padding: '4px 8px' }}>{isPlaying ? 'Pause' : 'Play'}</button>
+          <button onClick={() => setIsMuted((m) => !m)} style={{ padding: '4px 8px' }}>{isMuted ? 'Unmute' : 'Mute'}</button>
+          <label style={{ fontSize: 12, color: '#666', display: 'flex', alignItems: 'center', gap: 6 }}>
+            Ads
+            <input type="checkbox" checked={adsEnabled} onChange={(e) => { const on = e.target.checked; setAdsEnabled(on); if (!on) { stopAdsAndReturnLive(); } }} />
+          </label>
+          <button onClick={reloadSource} style={{ padding: '4px 8px' }}>Reload</button>
+          <button onClick={goLive} style={{ padding: '4px 8px' }}>Go Live</button>
+          {levels.length > 0 && (
+            <>
+              <label htmlFor={qualityId} style={{ fontSize: 12, color: '#666' }}>Quality:</label>
+              <select id={qualityId} value={currentLevel} onChange={(e) => setCurrentLevel(parseInt(e.target.value, 10))} style={{ padding: '4px 8px' }}>
+                <option value={-1}>Auto</option>
+                {levels.map((lvl, i) => {
+                  const key = `${lvl.bitrate}-${lvl.height ?? 'h0'}-${lvl.name ?? 'n'}`;
+                  return (<option key={key} value={i}>{fmtLevelLabel(lvl, i)}</option>);
+                })}
+              </select>
+              <button onClick={setAutoQuality} style={{ padding: '4px 8px' }}>Auto</button>
+              <button onClick={forceLowestQuality} style={{ padding: '4px 8px' }}>Lowest</button>
+            </>
+          )}
+          <button onClick={() => setShowAdvanced((s) => !s)} style={{ marginLeft: 'auto', padding: '4px 8px' }}>{showAdvanced ? 'Less' : 'More'}</button>
+        </div>
+        {showAdvanced && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+            <label htmlFor={volId} style={{ fontSize: 12, color: '#666' }}>Vol</label>
+            <input id={volId} type="range" min={0} max={1} step={0.05} value={volume} onChange={(e) => setVolume(parseFloat(e.target.value))} />
+            <button onClick={() => setShowStats((s) => !s)} style={{ padding: '4px 8px' }}>{showStats ? 'Hide Stats' : 'Show Stats'}</button>
+            <label htmlFor={retryId} style={{ fontSize: 12, color: '#666' }}>Auto-retry</label>
+            <input id={retryId} type="checkbox" checked={autoRetry} onChange={(e) => setAutoRetry(e.target.checked)} />
+            <button onClick={togglePiP} style={{ padding: '4px 8px' }}>PiP</button>
+            <button onClick={takeScreenshot} style={{ padding: '4px 8px' }}>Screenshot</button>
+            <label style={{ fontSize: 12, color: '#666' }}>Rate</label>
+            <select value={playbackRate} onChange={(e) => setPlaybackRate(parseFloat(e.target.value))}>
+              {[0.5, 0.75, 1, 1.25, 1.5, 2].map((r) => (<option key={r} value={r}>{r}x</option>))}
+            </select>
+            <button onClick={copyDiagnostics} style={{ padding: '4px 8px' }}>Copy diag</button>
+            <button onClick={() => setShowSlate((s) => !s)} style={{ padding: '4px 8px' }}>{showSlate ? 'Hide Slate' : 'Show Slate'}</button>
+            <label style={{ fontSize: 12, color: '#666' }}>Remediate</label>
+            <select onChange={(e) => {
           const v = e.target.value; e.currentTarget.value = '';
           const hls = hlsRef.current;
           switch (v) {
@@ -864,34 +887,16 @@ export const HlsPlayer: React.FC<HlsPlayerProps> = ({ url, backups = '', provide
               break;
           }
         }}>
-          <option value="">Select…</option>
-          <option value="recover">Recover media</option>
-          <option value="restart">Restart load</option>
-          <option value="seeklive">Seek live edge</option>
-          <option value="hardreload">Hard reload</option>
-          <option value="cap360p">Cap ≤360p</option>
-          <option value="backup">Switch to backup</option>
-        </select>
-        {levels.length > 0 && (
-          <>
-            <label htmlFor={qualityId} style={{ fontSize: 12, color: '#666', marginLeft: 8 }}>Quality:</label>
-            <select
-              id={qualityId}
-              value={currentLevel}
-              onChange={(e) => setCurrentLevel(parseInt(e.target.value, 10))}
-              style={{ padding: '4px 8px' }}
-            >
-              <option value={-1}>Auto</option>
-              {levels.map((lvl, i) => {
-                const key = `${lvl.bitrate}-${lvl.height ?? 'h0'}-${lvl.name ?? 'n'}`;
-                return (
-                  <option key={key} value={i}>{fmtLevelLabel(lvl, i)}</option>
-                );
-              })}
+              <option value="">Select…</option>
+              <option value="recover">Recover media</option>
+              <option value="restart">Restart load</option>
+              <option value="seeklive">Seek live edge</option>
+              <option value="hardreload">Hard reload</option>
+              <option value="cap360p">Cap ≤360p</option>
+              <option value="backup">Switch to backup</option>
             </select>
-            <button onClick={setAutoQuality} style={{ padding: '4px 8px' }}>Auto</button>
-            <button onClick={forceLowestQuality} style={{ padding: '4px 8px' }}>Lowest</button>
-          </>
+            <button onClick={toggleFullscreen} style={{ padding: '4px 8px' }}>Full</button>
+          </div>
         )}
         {audioTracks.length > 0 && (
           <>
