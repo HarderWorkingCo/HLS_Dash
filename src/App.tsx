@@ -183,6 +183,7 @@ const App: React.FC = () => {
     const [ticketProject, setTicketProject] = useState<string>((cfg as any)?.ticketing?.project || '');
     const [storeType, setStoreType] = useState<string>((cfg as any)?.metricsStore?.type || 'none');
     const [storeEndpoint, setStoreEndpoint] = useState<string>((cfg as any)?.metricsStore?.endpoint || '');
+  const [slackHook, setSlackHook] = useState<string>((cfg as any)?.slack?.webhookUrl || '');
 
     const save = async () => {
       saveMetricsOverride({
@@ -194,14 +195,15 @@ const App: React.FC = () => {
   controlPlaneWebhookUrl: controlUrl || undefined,
         jira: { enabled: true, apiUrl: jiraUrl || undefined, threshold: jiraThresh as any, authHeader: jiraAuth || undefined },
         ticketing: { apiUrl: ticketApi || undefined, authHeader: ticketAuth || undefined, project: ticketProject || undefined },
-        metricsStore: { type: (storeType as any) || 'none', endpoint: storeEndpoint || undefined },
+  metricsStore: { type: (storeType as any) || 'none', endpoint: storeEndpoint || undefined },
+  slack: { webhookUrl: slackHook || undefined },
       });
       await reloadMetricsConfig();
       alert('API config saved for this browser (localStorage).');
     };
-  const exportOverrides = () => {
+    const exportOverrides = () => {
       try {
-        const raw = localStorage.getItem('hls_dash_metrics_config_override');
+        const raw = localStorage.getItem('hls_dash_metrics_override');
         const blob = new Blob([raw || '{}'], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -218,7 +220,8 @@ const App: React.FC = () => {
         const text = await file.text();
         try {
           const json = JSON.parse(text);
-          localStorage.setItem('hls_dash_metrics_config_override', JSON.stringify(json));
+          // store as full override and apply immediately
+          localStorage.setItem('hls_dash_metrics_override', JSON.stringify(json));
           await reloadMetricsConfig();
           alert('Overrides imported. Reloading…');
           window.location.reload();
@@ -286,6 +289,10 @@ const App: React.FC = () => {
             <input value={jiraAuth} onChange={e => setJiraAuth(e.target.value)} placeholder="Basic ... or Bearer ... (demo only)" style={{ flex: 1, padding: '6px 8px' }} />
           </label>
           <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span style={{ width: 120, color: '#bbb', fontSize: 12 }}>Slack Webhook</span>
+            <input value={slackHook} onChange={e => setSlackHook(e.target.value)} placeholder="https://hooks.slack.com/services/..." style={{ flex: 1, padding: '6px 8px' }} />
+          </label>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <span style={{ width: 120, color: '#bbb', fontSize: 12 }}>Ads URL</span>
             <input value={adsUrl} onChange={e => setAdsUrl(e.target.value)} placeholder="/ad-cache.json or https://..." style={{ flex: 1, padding: '6px 8px' }} />
           </label>
@@ -311,6 +318,7 @@ const App: React.FC = () => {
         <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
           <button onClick={save}>Save</button>
           <button onClick={clear}>Clear Overrides</button>
+          <button onClick={async () => { try { if (slackHook) await fetch(slackHook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'HLS_Dash demo: Slack test ping' }) }); alert('Slack test sent (errors ignored).'); } catch { alert('Slack test failed'); } }}>Test Slack</button>
           <button onClick={exportOverrides}>Export Overrides</button>
           <button onClick={importOverrides}>Import Overrides</button>
           <button onClick={async () => {

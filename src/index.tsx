@@ -3,6 +3,8 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './styles/tokens.css';
 import { publishEvent } from './lib/metrics';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { getMetricsConfig } from './lib/metrics';
 
 // Global error capture for enterprise observability
 window.addEventListener('error', (e) => {
@@ -18,6 +20,13 @@ const root = ReactDOM.createRoot(rootElement);
 
 root.render(
   <React.StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </React.StrictMode>
 );
+
+try {
+  const b = getMetricsConfig()?.brand;
+  if (b?.name) document.title = b.name;
+} catch { /* ignore */ }
