@@ -165,6 +165,14 @@ npx serve dist
 - Entry points moved to `src/index.jsx` and `src/embed.js` and compiled via Babel (no ts-loader).
 - Remaining source files may still have `.ts/.tsx` extensions; Babel handles them using `@babel/preset-typescript` (types are erased at build time). Future iterations can rename files to `.js/.jsx` incrementally without changing functionality.
 
+## Quick recap of new UI
+
+- Admin → Teams + Slack Notification Builder with Title/Body and unified Send.
+- Inputs → “Filter samples by provider” toggle for cleaner sample selection.
+- Player → AI Baseline drives tile border color; compact trend badge (WARMING/STEADY/DECLINING) in the header.
+
+Open with `?admin=1` to access Admin. Config changes are persisted only in your browser (demo). Do not store real secrets.
+
 ## Plug-and-play embed (partners)
 
 Add a script tag referencing the widget bundle and mount the dashboard into any DOM element:
